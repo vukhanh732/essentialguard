@@ -2,6 +2,10 @@
 
 **Selected Essential Eight checks** · A synthetic Windows remediation workbench for Harbour IT.
 
+**[Explore the public walkthrough](https://vukhanh732.github.io/essentialguard/)** · [Example evidence PDF](https://vukhanh732.github.io/essentialguard/EG-1042.pdf)
+
+Follow EG-1042 through five screens captured from a running session. Run the full application below to create tickets and test decisions yourself.
+
 ![Banksia Studio remediation queue](docs/screenshots/queue.png)
 
 A technician records an update. What evidence supports closing the case? EssentialGuard compares inventories, explains a failed check and keeps the evidence behind each decision. A separate administrative access workflow requires a second reviewer.
