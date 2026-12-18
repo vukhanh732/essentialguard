@@ -1,3 +1,4 @@
+import { GuideAction, GuideProgress } from "./guide";
 import { TicketIcon, TicketPlaybook } from "./playbook";
 import { Intake, Handover, AssignmentFields } from "./intake";
 import { Views, Manual } from "./views";
@@ -25,7 +26,6 @@ import {
   Info,
   RotateCcw,
   Building2,
-  Play,
   Search,
   ChevronRight,
   Menu,
@@ -72,7 +72,8 @@ function App() {
     [menu, toggle] = useState(false);
   const loc = useLocation(),
     go = useNavigate();
-  const [, page, id] = loc.pathname.split("/");
+  const [, segment, id] = loc.pathname.split("/");
+  const page = segment || "about";
   useEffect(() => {
     document.title =
       (nav.find((n) => n[0] === page)?.[1] || "Work queue") +
@@ -117,7 +118,7 @@ function App() {
       setBusy(false);
     }
   };
-  const f = d.cases.find((c) => c.id === id);
+  const f = [...d.cases, ...d.guided_cases].find((c) => c.id === id);
   return (
     <div className={css.app}>
       <a className="skip" href="#main">
@@ -130,7 +131,10 @@ function App() {
         </strong>
         <small>Harbour IT</small>
         {nav.map(([path, name, Icon]) => (
-          <NavLink key={path} to={"/" + path}>
+          <NavLink
+            key={path}
+            to={path === "about" && !segment ? "/" : "/" + path}
+          >
             <Icon />
             {name}
           </NavLink>
@@ -207,10 +211,10 @@ function App() {
                 Case unavailable. <Link to="/findings">Return to queue</Link>
               </p>
             )
-          ) : page && page !== "findings" ? (
+          ) : page !== "findings" ? (
             <Views page={page} id={id} d={d} act={act} />
           ) : (
-            <Queue d={d} go={go} />
+            <Queue d={d} act={act} go={go} />
           )}
         </fieldset>
       </main>
@@ -229,13 +233,7 @@ function Status({ f }: { f: Case }) {
     </span>
   );
 }
-function Queue({
-  d,
-  go,
-}: {
-  d: Props["d"];
-  go: ReturnType<typeof useNavigate>;
-}) {
+function Queue({ d, act, go }: Props & { go: ReturnType<typeof useNavigate> }) {
   const [p, set] = useSearchParams();
   function update(key: string, value: string) {
     const n = new URLSearchParams(p);
@@ -263,8 +261,7 @@ function Queue({
   );
   if (p.get("sort") === "Due date")
     list.sort((a, b) => a.due.localeCompare(b.due));
-  const page = Math.max(1, Number(p.get("page")) || 1),
-    sample = d.cases[0];
+  const page = Math.max(1, Number(p.get("page")) || 1);
   return (
     <>
       <div className="row">
@@ -284,10 +281,7 @@ function Queue({
           <Link className="secondary" to="/intake">
             Review inventory ({d.intake.length})
           </Link>
-          <Link className="primary" to={"/findings/" + sample.id + "?guide=1"}>
-            <Play />
-            Try a sample case
-          </Link>
+          <GuideAction d={d} act={act} label="Try a sample case" />
         </div>
       </div>
       <section className="queue">
@@ -415,8 +409,13 @@ function Queue({
 function Detail({ d, f, act }: Props & { f: Case }) {
   const [candidate, choose] = useState<Candidate>(),
     [kind, setKind] = useState(d.demo ? "pre-fix" : f.before_id);
+  const regression =
+    f.status === "Open" &&
+    d.events.find(
+      (event) => event.finding_id === f.id && event.action === "Reopened",
+    );
   const path = "findings/" + f.id + "/",
-    guide = location.search.includes("guide=1"),
+    guide = !!f.parent_id,
     before = d.evidence.find((e) => e.id === f.before_id)!,
     decision = d.decisions.find(
       (v) =>
@@ -426,9 +425,32 @@ function Detail({ d, f, act }: Props & { f: Case }) {
             f.fixed_at &&
             Date.parse(v.at) >= Date.parse(f.fixed_at))),
     ),
-    after = candidate || d.evidence.find((e) => e.id === decision?.evidence_id),
+    after =
+      candidate ||
+      d.evidence.find(
+        (e) =>
+          e.id ===
+          (regression ? regression.evidence_id : decision?.evidence_id),
+      ),
     result = candidate?.decision || decision?.result;
   const policy = d.policies.find((p) => p.id === f.policy_id)!;
+  const original = before.snapshot.software.find(
+    (p) => p.product_id === policy.product_id,
+  )?.version;
+  const downloadKey = "eg-guide-download:" + f.id;
+  const [downloaded, setDownloaded] = useState(
+    () => guide && sessionStorage.getItem(downloadKey) === "1",
+  );
+  const guideStep =
+    f.status === "Open"
+      ? 0
+      : f.status === "In progress"
+        ? 1
+        : f.status === "Verified"
+          ? 4
+          : candidate
+            ? 3
+            : 2;
   const change = (action: string, body = {}) =>
     act(path + action, { version: f.version, ...body }, () =>
       choose(undefined),
@@ -450,18 +472,27 @@ function Detail({ d, f, act }: Props & { f: Case }) {
           Resolution guide ↓
         </a>
       </div>
+      {guide && (
+        <GuideProgress
+          d={d}
+          act={act}
+          step={guideStep}
+          downloaded={downloaded}
+        />
+      )}
       <div className="split">
         <div>
           {guide && (
             <p className="hint">
-              Sample case ·{" "}
               {f.status === "Open"
                 ? "Choose Mia and a due date, then start work."
                 : f.status === "In progress"
                   ? "Record the update performed outside EssentialGuard."
                   : f.status === "Verified"
                     ? "Download the evidence record or return to Verified."
-                    : "Check the pre-fix sample, then try a fresh inventory."}
+                    : candidate
+                      ? "Review the comparison before you verify and close."
+                      : "Check the pre-fix sample, then try a fresh inventory."}
             </p>
           )}
           {f.kind === "manual" && f.status !== "Open" ? (
@@ -474,23 +505,28 @@ function Detail({ d, f, act }: Props & { f: Case }) {
                     <FileSearch aria-hidden="true" /> Inventory comparison
                   </h2>
                   <p>
-                    Papertrail Reader was below the local minimum{" "}
+                    {policy.product} was below the local minimum{" "}
                     <b>{policy.minimum}</b> · {policy.reference}
                   </p>
                   <div className="compare">
                     {[before, after].map((e, i) => (
                       <article key={i}>
                         <b>
-                          {i ? "Verification snapshot" : "Original inventory"}
+                          {i
+                            ? regression
+                              ? "Regression snapshot"
+                              : "Verification snapshot"
+                            : "Original inventory"}
                         </b>
                         {e ? (
                           <>
                             <h2>
                               {e.snapshot.software.find(
-                                (v) => v.product_id === "papertrail-reader",
+                                (v) => v.product_id === policy.product_id,
                               )?.version || "Missing"}
                             </h2>
-                            <code>{e.snapshot.asset_id}</code>Papertrail Reader
+                            <code>{e.snapshot.asset_id}</code>
+                            {policy.product}
                             <br />
                             <time title={e.snapshot.collected_at}>
                               {stamp(e.snapshot.collected_at)}
@@ -507,6 +543,12 @@ function Detail({ d, f, act }: Props & { f: Case }) {
                       </article>
                     ))}
                   </div>
+                  {regression && (
+                    <p className="fail">
+                      <b>Reopened</b> · New inventory fell below the baseline.
+                      The previous verification remains in Activity.
+                    </p>
+                  )}
                   {result && (
                     <p
                       role="status"
@@ -529,6 +571,12 @@ function Detail({ d, f, act }: Props & { f: Case }) {
                   <a
                     className="primary"
                     href={"/api/v1/" + path + "report.pdf"}
+                    onClick={() => {
+                      if (guide) {
+                        sessionStorage.setItem(downloadKey, "1");
+                        setDownloaded(true);
+                      }
+                    }}
                   >
                     <FileDown aria-hidden="true" /> Download evidence record
                   </a>
@@ -565,7 +613,9 @@ function Detail({ d, f, act }: Props & { f: Case }) {
                         minLength={8}
                         name="note"
                         defaultValue={
-                          guide ? "Updated Papertrail Reader to 4.9.1" : ""
+                          guide
+                            ? `Updated ${policy.product} to ${policy.sample_version}`
+                            : ""
                         }
                       />
                     </label>
@@ -597,10 +647,13 @@ function Detail({ d, f, act }: Props & { f: Case }) {
                             {
                               "pre-fix": "Before the fix",
                               "wrong-device": "Different device",
-                              outdated: "Still outdated · 4.8.2",
+                              outdated: original
+                                ? "Still outdated · " + original
+                                : "Still outdated",
                               stale: "Expired inventory",
                               "missing-product": "Product missing",
-                              fresh: "Fresh inventory · 4.9.1",
+                              fresh:
+                                "Fresh inventory · " + policy.sample_version,
                             }[k]
                           }
                         </option>
@@ -652,6 +705,8 @@ function Detail({ d, f, act }: Props & { f: Case }) {
             asset={before.snapshot.asset_id}
             beforeId={before.id}
             minimum={policy.minimum}
+            product={policy.product}
+            endpoint={policy.product_id === "windows-11-24h2"}
             hours={d.hours}
             reason={result}
             role={d.role}

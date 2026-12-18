@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from io import BytesIO
 from textwrap import wrap
 
@@ -65,54 +65,7 @@ def render(data, f=None):
         y -= 7
 
     if f:
-        line(f.code + "   " + f.title, True)
-        line(f"{f.status}   /   {f.owner or 'Unassigned'}   /   Due {f.due}")
-        decision = next((v for v in data["decisions"] if v.finding_id == f.id), None)
-        if f.kind == "application":
-            for title, id in [
-                ("Before", f.before_id),
-                ("Checked", decision and decision.evidence_id),
-            ]:
-                if not id:
-                    continue
-                e = next(e for e in data["evidence"] if e.id == id)
-                a = e.snapshot
-                line(
-                    title
-                    + "   /   "
-                    + a["asset_id"]
-                    + "   /   "
-                    + next(
-                        (
-                            p["version"]
-                            for p in a["software"]
-                            if p["product_id"] == "papertrail-reader"
-                        ),
-                        "Missing",
-                    ),
-                    True,
-                )
-                line(a["collected_at"] + "   " + a["source"])
-                line("Reference " + id)
-                line("SHA-256 " + e.digest)
-        attempt = next((a for a in data["attempts"] if a.finding_id == f.id), None)
-        if attempt:
-            line(f"{attempt.actor}   {attempt.at.isoformat()}")
-            line((attempt.review or {}).get("basis", attempt.note)[:180])
-            if attempt.review:
-                line("Expires " + attempt.review["expires_at"])
-        if decision:
-            line(
-                decision.policy_reference
-                + "   /   "
-                + decision.rule_version
-                + "   /   "
-                + decision.minimum,
-                True,
-            )
-            line(decision.actor + "   " + decision.at.isoformat())
-            line(decision.result["reason"])
-        line("Limited to this observation. Installation history and patch timeliness are unknown.")
+        draw_evidence_record(c, data, f, y)
     else:
         metrics = data["report"]
         line(
@@ -139,6 +92,167 @@ def render(data, f=None):
         stream.getvalue(),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{f.code if f else "summary"}.pdf"'},
+    )
+
+
+def australian_time(value):
+    return value.astimezone(SYDNEY).strftime("%d %b %Y, %H:%M %Z").lstrip("0")
+
+
+def draw_evidence_record(canvas, data, finding, top):
+    ink, teal, muted = "#14263d", "#006b61", "#475569"
+
+    def text(value, x, y, width=80, size=10, colour=ink, bold=False, limit=4):
+        canvas.setFillColor(colour)
+        canvas.setFont("Helvetica-Bold" if bold else "Helvetica", size)
+        lines = wrap(str(value), width=width)
+        if len(lines) > limit:
+            lines = lines[:limit]
+            lines[-1] = lines[-1].rstrip() + "…"
+        for part in lines:
+            canvas.drawString(x, y, part)
+            y -= size + 5
+        return y
+
+    y = text(finding.code, 40, top, size=12, bold=True, colour=teal)
+    y = text(finding.title, 40, y - 3, width=47, size=17, bold=True)
+    due = finding.due.strftime("%d %b %Y").lstrip("0") if finding.due else "Unscheduled"
+    y = text(
+        f"{finding.status}   /   Owner: {finding.owner or 'Unassigned'}   /   Due: {due}",
+        40,
+        y - 2,
+        colour=muted,
+    )
+    if finding.parent_id:
+        y = text("Guided practice record", 40, y, colour=muted)
+
+    decision = next((v for v in data["decisions"] if v.finding_id == finding.id), None)
+    attempt = next((a for a in data["attempts"] if a.finding_id == finding.id), None)
+    policy = next(p for p in data["policies"] if p["id"] == finding.policy_id)
+    historical = decision and finding.status != "Verified" and decision.result.get("eligible")
+    y = text("Decision summary", 40, y - 17, size=12, bold=True)
+    if historical:
+        y = text(
+            "Case reopened or returned to review. The previous decision is shown for reference.",
+            40,
+            y - 1,
+            colour=muted,
+        )
+    if decision:
+        y = text(decision.result["observation"], 40, y - 1, colour=teal, bold=True)
+        y = text(decision.result["reason"], 40, y - 1, width=94)
+        y = text(f"{decision.actor}   /   {australian_time(decision.at)}", 40, y - 1, colour=muted)
+    else:
+        y = text("No evidence decision recorded.", 40, y - 1, colour=muted)
+
+    snapshots = []
+    if finding.kind == "application":
+        y = text("Inventory comparison", 40, y - 14, size=12, bold=True)
+        evidence = {e.id: e for e in data["evidence"]}
+        snapshots = [
+            ("Original", evidence[finding.before_id]),
+            (
+                "Previous check" if historical else "Checked",
+                evidence.get(decision.evidence_id) if decision else None,
+            ),
+        ]
+        for column, (heading, item) in enumerate(snapshots):
+            x = 40 + column * 264
+            canvas.setFillColor("#eff5f5" if column else "#f3f6f9")
+            canvas.roundRect(x, y - 115, 250, 114, 6, stroke=0, fill=1)
+            line = text(heading, x + 11, y - 18, bold=True)
+            if not item:
+                text("No snapshot checked yet", x + 11, line - 3, colour=muted)
+                continue
+            snapshot = item.snapshot
+            installed = next(
+                (
+                    p["version"]
+                    for p in snapshot["software"]
+                    if p["product_id"] == policy["product_id"]
+                ),
+                "Missing",
+            )
+            line = text(installed, x + 11, line - 1, width=24, size=14, bold=True, limit=1)
+            line = text(
+                f"{snapshot['asset_id']} / {policy['product']}",
+                x + 11,
+                line - 1,
+                width=39,
+                size=9,
+                limit=2,
+            )
+            line = text(
+                australian_time(datetime.fromisoformat(snapshot["collected_at"])),
+                x + 11,
+                line,
+                size=9,
+                colour=muted,
+            )
+            text(f"Source: {snapshot['source']}", x + 11, line, size=9, colour=muted)
+        y -= 119
+
+    if attempt:
+        y = text(
+            "Access review submission" if attempt.review else "Remediation note",
+            40,
+            y - 15,
+            size=11,
+            bold=True,
+        )
+        y = text(f"{attempt.actor}   /   {australian_time(attempt.at)}", 40, y - 1, colour=muted)
+        message = attempt.review["basis"] if attempt.review else attempt.note
+        y = text(message, 40, y, width=94, limit=2)
+        if attempt.review:
+            y = text(
+                "Expires " + australian_time(datetime.fromisoformat(attempt.review["expires_at"])),
+                40,
+                y,
+                colour=muted,
+            )
+
+    y = text("Technical evidence", 40, y - 14, size=11, bold=True)
+    reference = (
+        decision.policy_reference
+        if decision
+        else "LAB-ADM-01 v1"
+        if finding.kind == "manual"
+        else policy["reference"]
+    )
+    revision = (
+        decision.rule_version
+        if decision
+        else "independent-review-v1"
+        if finding.kind == "manual"
+        else "numeric-v1"
+    )
+    minimum = (
+        decision.minimum
+        if decision
+        else "Independent review"
+        if finding.kind == "manual"
+        else policy["minimum"]
+    )
+    y = text(
+        f"Policy {reference}   /   Rule {revision}   /   Baseline {minimum}",
+        40,
+        y,
+        size=9,
+        colour=muted,
+    )
+    for heading, item in snapshots:
+        if item:
+            y = text(f"{heading} snapshot {item.id}", 40, y, size=8, colour=muted)
+            y = text(f"SHA-256 {item.digest}", 40, y, size=8, colour=muted)
+    text(
+        "Scope: selected checks only. Inventory does not establish installation history or patch timeliness."
+        if finding.kind == "application"
+        else "Scope: the submitted access request and its independent review.",
+        40,
+        y - 6,
+        width=103,
+        size=8,
+        colour=muted,
     )
 
 

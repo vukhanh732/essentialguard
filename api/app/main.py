@@ -72,4 +72,6 @@ app.mount("/assets", StaticFiles(directory=dist / "assets", check_dir=False))
 def spa(path: str):
     if path.startswith("api/"):
         return JSONResponse({"detail": "Unknown route"}, 404)
-    return FileResponse(dist / (path if path in ("mark.svg", "preview.png") else "index.html"))
+    return FileResponse(
+        dist / (path if path in ("mark.svg", "preview.png", "report-preview.png") else "index.html")
+    )

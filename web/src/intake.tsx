@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { stamp, type Props, type Case } from "./data";
+import { stamp, type Props, type Case, type Data } from "./data";
 
 export function AssignmentFields({
   due,
@@ -57,7 +57,8 @@ export function Handover({ f, act }: { f: Case; act: Props["act"] }) {
 export function Intake({ d, act }: Props) {
   const go = useNavigate();
   const [id, set] = useState("");
-  const item = d.intake.find((i) => i.id === id) || d.intake[0];
+  const key = (i: Data["intake"][number]) => i.id + ":" + i.policy_id;
+  const item = d.intake.find((i) => key(i) === id) || d.intake[0];
   return (
     <>
       <Link to="/findings">
@@ -65,7 +66,7 @@ export function Intake({ d, act }: Props) {
       </Link>
       <h1>Review new inventory</h1>
       <section>
-        <h2>Untracked application updates</h2>
+        <h2>Untracked updates</h2>
         <p>
           Only the latest inventory for each device is considered. A finding
           needs a current reading below the local minimum and no existing update
@@ -79,23 +80,24 @@ export function Intake({ d, act }: Props) {
         ) : (
           <>
             <label>
-              Device{" "}
-              <select value={item.id} onChange={(e) => set(e.target.value)}>
+              Device and product{" "}
+              <select value={key(item)} onChange={(e) => set(e.target.value)}>
                 {d.intake.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.asset}
+                  <option key={key(i)} value={key(i)}>
+                    {i.asset} · {i.product}
                   </option>
                 ))}
               </select>
             </label>
             <div className="compare">
               <article>
-                Papertrail Reader · Installed<h2>{item.installed}</h2>
+                {item.product} · Installed<h2>{item.installed}</h2>
                 {stamp(item.collected)} ·{" "}
                 <Link to={"/evidence/" + item.id}>Inspect snapshot</Link>
               </article>
               <article>
-                Local minimum<h2>{item.minimum}</h2>LAB-APP-01 v1
+                Local minimum<h2>{item.minimum}</h2>
+                {item.reference}
               </article>
             </div>
             <p>
@@ -110,6 +112,7 @@ export function Intake({ d, act }: Props) {
                     "findings",
                     {
                       evidence_id: item.id,
+                      policy_id: item.policy_id,
                       ...Object.fromEntries(new FormData(e.currentTarget)),
                     },
                     (result) => go("/findings/" + result.id),

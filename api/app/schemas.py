@@ -77,8 +77,13 @@ class Review(Change):
     comments: str = Field(min_length=5, max_length=1000)
 
 
+class Guide(Strict):
+    restart: bool = False
+
+
 class Intake(Strict):
     evidence_id: str
+    policy_id: str | None = None
     priority: Literal["High", "Medium", "Low"]
     due: date
     owner: Literal["Mia Chen", "Oliver Reed"]

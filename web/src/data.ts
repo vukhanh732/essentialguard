@@ -13,7 +13,8 @@ export type Case = Row & {
   before_id: string;
   policy_id: string;
   kind: string;
-  fixed_at: string;
+  fixed_at: string | null;
+  parent_id: string | null;
 };
 export type Snapshot = {
   asset_id: string;
@@ -39,6 +40,9 @@ export type Data = {
     asset: string;
     installed: string;
     minimum: string;
+    policy_id: string;
+    product: string;
+    reference: string;
     collected: string;
   })[];
   hours: number;
@@ -58,8 +62,16 @@ export type Data = {
   now: string;
   today: string;
   cases: Case[];
+  guided_cases: Case[];
+  practice_devices: string[];
   devices: (Row & { asset_id: string; windows: string; owner: string })[];
-  policies: (Row & { minimum: string; reference: string })[];
+  policies: (Row & {
+    minimum: string;
+    reference: string;
+    product_id: string;
+    product: string;
+    sample_version: string;
+  })[];
   events: (Row & {
     action: string;
     at: string;

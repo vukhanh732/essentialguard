@@ -27,6 +27,8 @@ const assessment =
   "https://www.cyber.gov.au/publication/essential-eight-assessment-process-guide";
 const apps =
   "https://learn.microsoft.com/en-us/intune/app-management/deployment/enhanced-app-inventory";
+const windowsReleases =
+  "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information";
 const privilege =
   "https://learn.microsoft.com/en-us/intune/intune-service/protect/epm-overview";
 
@@ -69,15 +71,23 @@ const recovery: Record<string, [string, string]> = {
   ],
 };
 
-function patchSteps(asset: string, minimum: string, hours: number) {
+function patchSteps(
+  asset: string,
+  product: string,
+  minimum: string,
+  hours: number,
+  endpoint: boolean,
+) {
   return [
     [
       "Confirm the finding",
-      `Open ${asset}’s inventory and confirm Papertrail Reader is below ${minimum}. Check the collection time and the local baseline.`,
+      `Open ${asset}’s inventory and confirm ${product} is below ${minimum}. Check the collection time and the local baseline.`,
     ],
     [
       "Plan and apply the update",
-      "Use the approved package catalogue and release notes. Check prerequisites, restart requirements and the maintenance window. Record the change reference, version installed and outcome.",
+      endpoint
+        ? "Compare the reported Windows build with the approved update ring. Check rollout and restart status in your endpoint management tool. Record the build and deployment outcome."
+        : "Use the approved package catalogue and release notes. Check prerequisites, restart requirements and the maintenance window. Record the change reference, version installed and outcome.",
     ],
     [
       "Verify on the same device",
@@ -107,6 +117,8 @@ export function TicketPlaybook({
   beforeId,
   hours,
   minimum,
+  product,
+  endpoint,
   reason,
   role,
 }: {
@@ -115,11 +127,15 @@ export function TicketPlaybook({
   beforeId: string;
   hours: number;
   minimum: string;
+  product: string;
+  endpoint: boolean;
   reason?: Decision;
   role: string;
 }) {
   const manual = f.kind === "manual";
-  const steps = manual ? accessSteps : patchSteps(asset, minimum, hours);
+  const steps = manual
+    ? accessSteps
+    : patchSteps(asset, product, minimum, hours, endpoint);
   const step =
     f.status === "Verified"
       ? 3
@@ -157,7 +173,13 @@ export function TicketPlaybook({
           <h2 id="playbook-title" tabIndex={-1}>
             Resolution guide
           </h2>
-          <p>{manual ? "Privileged access review" : "Application update"}</p>
+          <p>
+            {manual
+              ? "Privileged access review"
+              : endpoint
+                ? "Windows endpoint update"
+                : "Application update"}
+          </p>
         </div>
       </div>
       <div className="playbook-next">
@@ -204,13 +226,15 @@ export function TicketPlaybook({
           </li>
           <li>
             <a
-              href={manual ? privilege : apps}
+              href={manual ? privilege : endpoint ? windowsReleases : apps}
               target="_blank"
               rel="noreferrer"
             >
               {manual
                 ? "Microsoft Learn · Endpoint Privilege Management"
-                : "Microsoft Learn · Windows app inventory"}{" "}
+                : endpoint
+                  ? "Microsoft Learn · Windows release information"
+                  : "Microsoft Learn · Windows app inventory"}{" "}
               <ExternalLink aria-label="(opens in a new tab)" />
             </a>
           </li>
@@ -230,7 +254,7 @@ export function TicketPlaybook({
         <p className="playbook-note">
           {manual
             ? "Intune guidance applies if your organisation uses it. Check the service desk and your access policy for the approved request."
-            : "Papertrail Reader and its minimum version are fictional. For a real application, use the vendor advisory and your approved software catalogue."}
+            : "The demo baseline is fictional. For live work, use the vendor advisory and your approved software catalogue or update ring."}
         </p>
       </details>
     </section>

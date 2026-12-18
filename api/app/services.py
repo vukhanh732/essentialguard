@@ -18,6 +18,7 @@ from app.db.models import (
     User,
     Verification,
 )
+from app.domain.products import PRODUCTS, product_name, sample_version
 from app.domain.rules import SYDNEY, evaluate, review_eligible, version
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -75,10 +76,10 @@ def seed(db, sandbox, now):
     orgs = []
     for name in CLIENT_PROFILES:
         banksia = name == "Banksia Studio"
-        case_count = 14 if banksia else 9
+        case_count = 14 if banksia else 10
         manual_indices = {5, 10} if banksia else {3, 5, 6, 8}
         awaiting_indices = {2, 3, 4, 5} if banksia else {2, 5}
-        verified_days = {12: 2, 13: 1} if banksia else {1: 4, 4: 2, 7: 1}
+        verified_days = {12: 2, 13: 1} if banksia else {1: 4, 4: 2, 7: 1, 9: 3}
         overdue_indices = {1, 2, 5} if banksia else {5}
         departments = (
             ("Finance", "Design", "Operations")
@@ -91,8 +92,12 @@ def seed(db, sandbox, now):
         orgs.append(org)
         for user, role in zip(users, ["analyst", "reviewer", "viewer"]):
             db.add(Membership(sandbox_id=sandbox.id, org_id=org.id, user_id=user.id, role=role))
-        policy = Policy(org_id=org.id)
-        db.add(policy)
+        policies = {}
+        for key, (_, reference, _, minimum, _) in PRODUCTS.items():
+            policies[key] = Policy(
+                org_id=org.id, product_id=key, reference=reference, minimum=minimum
+            )
+        db.add_all(policies.values())
         db.flush()
         devices = []
         for i in range(case_count):
@@ -130,6 +135,18 @@ def seed(db, sandbox, now):
         for i in range(case_count):
             device = devices[i]
             manual = i in manual_indices
+            product = {
+                1: "wattle-archive",
+                2: "windows-11-24h2",
+                3: "tideline-connect",
+                4: "wattle-archive",
+                6: "windows-11-24h2",
+                7: "tideline-connect",
+                9: "windows-11-24h2",
+                11: "tideline-connect",
+            }.get(i, "papertrail-reader")
+            policy = policies[product]
+            label, _, installed, _, patched = PRODUCTS[product]
             status = "Open"
             if i in verified_days:
                 status = "Verified"
@@ -150,9 +167,7 @@ def seed(db, sandbox, now):
                 asset_id=device.asset_id,
                 collected_at=collected.isoformat(),
                 source="synthetic",
-                software=[
-                    dict(product_id="papertrail-reader", version="4.9.1" if manual else "4.8.2")
-                ],
+                software=[dict(product_id=product, version=patched if manual else installed)],
             )
             before, _ = add_evidence(db, org.id, device.id, snapshot, collected)
             finding = Finding(
@@ -163,7 +178,7 @@ def seed(db, sandbox, now):
                 before_id=before.id,
                 title=f"Review administrative access on {device.asset_id}"
                 if manual
-                else f"Update Papertrail Reader on {device.asset_id}",
+                else f"Update {label} on {device.asset_id}",
                 kind="manual" if manual else "application",
                 priority=["High", "Medium", "High", "Low"][i % 4],
                 owner=None
@@ -194,7 +209,7 @@ def seed(db, sandbox, now):
                         org_id=org.id,
                         finding_id=finding.id,
                         actor="Mia Chen",
-                        note="Installed the lab reader update.",
+                        note=f"Installed the approved {label} update.",
                         at=at,
                     )
                 )
@@ -204,14 +219,14 @@ def seed(db, sandbox, now):
                     finding.id,
                     "Mia Chen",
                     "Fix recorded",
-                    "Installed the lab reader update.",
+                    f"Installed the approved {label} update.",
                     at,
                 )
             if status == "Verified":
                 good = {
                     **snapshot,
                     "collected_at": verified_at.isoformat(),
-                    "software": [dict(product_id="papertrail-reader", version="4.9.1")],
+                    "software": [dict(product_id=product, version=patched)],
                 }
                 after, _ = add_evidence(db, org.id, device.id, good, verified_at)
                 finding.last_collection = verified_at
@@ -247,6 +262,30 @@ def seed(db, sandbox, now):
                     verified_at,
                     after.id,
                 )
+            if not banksia and i == 9:
+                downgrade_at = now - timedelta(hours=4)
+                downgrade, _ = add_evidence(
+                    db,
+                    org.id,
+                    device.id,
+                    {**snapshot, "collected_at": downgrade_at.isoformat()},
+                    downgrade_at,
+                )
+                detect_regressions(db, org.id, downgrade, downgrade_at)
+            if banksia and i == 3:
+                stale_at = now - timedelta(hours=25)
+                stale, _ = add_evidence(
+                    db,
+                    org.id,
+                    device.id,
+                    {
+                        **snapshot,
+                        "collected_at": stale_at.isoformat(),
+                        "software": [dict(product_id=product, version=patched)],
+                    },
+                    now,
+                )
+                verify(db, finding, stale, "Mia Chen", now)
             if manual and status == "Awaiting evidence":
                 db.add(
                     Attempt(
@@ -293,7 +332,8 @@ def assess(db, finding, evidence, now):
             )
         )
         if any(
-            datetime.fromisoformat(other["collected_at"])
+            other["asset_id"] == device.asset_id
+            and datetime.fromisoformat(other["collected_at"])
             > datetime.fromisoformat(evidence.snapshot["collected_at"])
             for other in snapshots
         ):
@@ -487,41 +527,118 @@ def approve(db, finding, actor, accept, comments, now):
     )
 
 
-def intake_options(devices, inventories, cases, policy, now, hours):
+def intake_options(devices, inventories, cases, policies, now, hours):
     """Only the latest observation for an untracked device can start work."""
-    tracked = {case.device_id for case in cases if case.kind == "application"}
+    tracked = {(case.device_id, case.policy_id) for case in cases if case.kind == "application"}
     latest = {}
+    assets = {device.id: device.asset_id for device in devices}
     for item in inventories:
+        if item.snapshot["asset_id"] != assets.get(item.device_id):
+            continue
         at = datetime.fromisoformat(item.snapshot["collected_at"])
         if item.device_id not in latest or at > latest[item.device_id][0]:
             latest[item.device_id] = at, item
     options = []
     for device in devices:
-        if device.id in tracked or device.id not in latest:
+        if device.id not in latest:
             continue
         at, item = latest[device.id]
         if not now - timedelta(hours=hours) <= at <= now:
             continue
-        observed = next(
-            (
-                entry["version"]
-                for entry in item.snapshot["software"]
-                if entry["product_id"] == policy.product_id
-            ),
-            "",
-        )
-        try:
-            below = version(observed) < version(policy.minimum)
-        except ValueError:
-            continue
-        if below:
-            options.append(
-                dict(
-                    id=item.id,
-                    asset=device.asset_id,
-                    installed=observed,
-                    minimum=policy.minimum,
-                    collected=at,
+        observed = {entry["product_id"]: entry["version"] for entry in item.snapshot["software"]}
+        for policy in policies:
+            if (device.id, policy.id) in tracked or policy.product_id not in observed:
+                continue
+            installed = observed[policy.product_id]
+            try:
+                below = version(installed) < version(policy.minimum)
+            except ValueError:
+                continue
+            if below:
+                options.append(
+                    dict(
+                        id=item.id,
+                        asset=device.asset_id,
+                        installed=installed,
+                        minimum=policy.minimum,
+                        collected=at,
+                        policy_id=policy.id,
+                        product=product_name(policy.product_id),
+                        reference=policy.reference,
+                    )
                 )
-            )
     return options
+
+
+def policy_data(policy):
+    return dict(
+        id=policy.id,
+        minimum=policy.minimum,
+        reference=policy.reference,
+        product_id=policy.product_id,
+        product=product_name(policy.product_id),
+        sample_version=sample_version(policy),
+    )
+
+
+def guided_case(db, sandbox, restart, now):
+    cases = db.scalars(select(Finding).where(Finding.org_id == sandbox.active_org)).all()
+    runs = [case for case in cases if case.parent_id]
+    previous = max(runs, key=lambda case: int(case.code.rsplit("-", 1)[1]), default=None)
+    if previous and not restart and previous.status != "Verified":
+        return previous
+    if len(runs) >= 10:
+        raise HTTPException(
+            429, "This sandbox has ten practice runs. Open a private window for another run."
+        )
+    template = min(
+        (case for case in cases if not case.parent_id and case.kind == "application"),
+        key=lambda case: case.code,
+    )
+    original = db.get(Device, template.device_id)
+    sequence = len(runs) + 1
+    device = Device(
+        org_id=template.org_id,
+        asset_id=f"{original.asset_id}-LAB-{sequence}",
+        owner=original.owner,
+        windows=original.windows,
+    )
+    db.add(device)
+    db.flush()
+    before = db.get(Evidence, template.before_id)
+    original_time = now - timedelta(hours=1)
+    baseline, _ = add_evidence(
+        db,
+        template.org_id,
+        device.id,
+        {
+            **before.snapshot,
+            "asset_id": device.asset_id,
+            "collected_at": original_time.isoformat(),
+        },
+        original_time,
+    )
+    case = Finding(
+        org_id=template.org_id,
+        device_id=device.id,
+        policy_id=template.policy_id,
+        before_id=baseline.id,
+        parent_id=template.id,
+        code=f"{template.code}-LAB-{sequence}",
+        title=f"Update {product_name(db.get(Policy, template.policy_id).product_id)} on {device.asset_id}",
+        priority=template.priority,
+        due=now.astimezone(SYDNEY).date(),
+    )
+    db.add(case)
+    db.flush()
+    event(
+        db,
+        template.org_id,
+        case.id,
+        "Inventory service",
+        "Opened",
+        "Guided practice case opened from its own synthetic inventory.",
+        now,
+        baseline.id,
+    )
+    return case
