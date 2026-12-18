@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en-AU">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>EssentialGuard | Windows remediation walkthrough</title>
+  <meta
+    name="description"
+    content="Follow a Windows update ticket from assignment to evidence-based closure. Explore real app screens and download a synthetic evidence record."
+  />
+  <meta
+    property="og:image"
+    content="https://vukhanh732.github.io/essentialguard/comparison.png"
+  />
+  <link rel="icon" href="mark.svg" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #14263d;
+      background: #f5f7f9;
+      font:
+        16px/1.55 system-ui,
+        sans-serif;
+    }
+    header {
+      background: #14263d;
+      color: white;
+    }
+    header div,
+    main {
+      max-width: 1460px;
+      margin: auto;
+      padding: 0 4vw;
+    }
+    header div,
+    header strong,
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    header div {
+      height: 68px;
+      justify-content: space-between;
+    }
+    header strong {
+      font-size: 20px;
+      letter-spacing: -0.6px;
+    }
+    header a {
+      color: white;
+      font-size: 14px;
+    }
+    main {
+      padding-block: clamp(26px, 5vw, 72px);
+    }
+    section {
+      display: grid;
+      grid-template-columns: minmax(280px, 0.85fr) 2.1fr;
+      gap: 4vw;
+      align-items: start;
+    }
+    h1 {
+      font-size: clamp(32px, 3vw, 46px);
+      line-height: 1.08;
+      letter-spacing: -0.045em;
+      margin: 16px 0;
+    }
+    small {
+      font-weight: 650;
+      color: #006b61;
+    }
+    p {
+      color: #475569;
+    }
+    a {
+      color: #006b61;
+      font-weight: 600;
+      text-underline-offset: 4px;
+    }
+    nav {
+      margin: 26px 0 18px;
+      gap: 6px;
+    }
+    button {
+      background: white;
+      color: #14263d;
+      border: 1px solid #bbc8d2;
+      border-radius: 7px;
+      padding: 11px 14px;
+      font: 600 14px system-ui;
+      cursor: pointer;
+    }
+    nav button {
+      flex: 1;
+    }
+    button[aria-current="step"],
+    #next {
+      background: #006b61;
+      color: white;
+      border-color: #006b61;
+    }
+    button:hover {
+      box-shadow: 0 0 0 2px #57b1a6;
+    }
+    figure {
+      margin: 0;
+      text-align: center;
+    }
+    figure img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+      box-shadow: 0 8px 28px #14263d13;
+      border: 1px solid #d8e0e7;
+    }
+    figcaption {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #475569;
+    }
+    footer {
+      border-top: 1px solid #d8e0e7;
+      padding-top: 20px;
+      flex-wrap: wrap;
+      margin-top: 32px;
+      font-size: 14px;
+    }
+    footer span {
+      margin-right: auto;
+    }
+    @media (max-width: 800px) {
+      section {
+        grid-template-columns: 1fr;
+      }
+      header strong {
+        font-size: 17px;
+        gap: 6px;
+      }
+      header a {
+        font-size: 13px;
+      }
+      nav {
+        max-width: 360px;
+        margin: 14px 0;
+      }
+      footer {
+        margin-top: 18px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <strong
+        ><img
+          src="mark.svg"
+          width="34"
+          height="34"
+          alt=""
+        />EssentialGuard</strong
+      ><a href="https://github.com/vukhanh732/essentialguard"
+        >Source &amp; setup ↗</a
+      >
+    </div>
+  </header>
+  <main>
+    <section>
+      <div>
+        <small>Windows remediation · EG-1042</small>
+        <div aria-live="polite">
+          <h1>Can this ticket be closed?</h1>
+          <p id="story">
+            A finance laptop has Papertrail Reader 4.8.2. The local minimum is
+            4.9.0. Follow the analyst’s decisions from the queue to the final
+            evidence record.
+          </p>
+        </div>
+        <nav aria-label="Walkthrough steps"></nav>
+        <button id="next">See the assignment →</button>
+        <p><a href="EG-1042.pdf">View evidence record (PDF)</a></p>
+      </div>
+      <figure>
+        <a id="zoom" href="queue.png"
+          ><img
+            id="screen"
+            src="queue.png"
+            alt="Remediation queue for Banksia Studio"
+        /></a>
+        <figcaption>
+          Recorded app screens · Synthetic data · Select the image to enlarge
+        </figcaption>
+      </figure>
+    </section>
+    <footer>
+      <span
+        >Selected Essential Eight checks · React, FastAPI and PostgreSQL</span
+      ><a
+        href="https://github.com/vukhanh732/essentialguard/archive/refs/heads/main.zip"
+        >Download project</a
+      ><a
+        href="https://github.com/vukhanh732/essentialguard/blob/main/docs/architecture.md"
+        >Architecture</a
+      >
+    </footer>
+  </main>
+  <script>
+    const steps = [
+      [
+        "queue",
+        "Can this ticket be closed?",
+        document.querySelector("#story").textContent,
+        "See the assignment",
+      ],
+      [
+        "work",
+        "Record the work",
+        "Mia Chen takes ownership of FIN-LT-014 and records the update to 4.9.1. The ticket still needs evidence from the laptop.",
+        "Check the first inventory",
+      ],
+      [
+        "rejected",
+        "The inventory is too old",
+        "The first snapshot was collected before the reported fix. It cannot establish what changed. EssentialGuard keeps the ticket open and records the rejection.",
+        "Compare fresh evidence",
+      ],
+      [
+        "comparison",
+        "Check the same laptop",
+        "The new inventory shows 4.9.1 on FIN-LT-014 after the fix. It meets the local minimum. The analyst can now sign off on this specific update.",
+        "See the verified case",
+      ],
+      [
+        "verified",
+        "Keep a record",
+        "The analyst confirmed the result. The PDF preserves the inventory references, rule and decision. The version alone cannot establish patch timeliness or organisational maturity.",
+        "Restart walkthrough",
+      ],
+    ];
+    const nav = document.querySelector("nav"),
+      next = document.querySelector("#next");
+    steps.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.textContent = i + 1;
+      b.setAttribute("aria-label", "Step " + (i + 1) + " · " + s[1]);
+      b.onclick = () => (location.hash = String(i + 1));
+      nav.append(b);
+    });
+    function show() {
+      const index = /^#[1-5]$/.test(location.hash)
+        ? Number(location.hash.slice(1)) - 1
+        : 0;
+      const [image, title, story, action] = steps[index];
+      document.querySelector("h1").textContent = title;
+      document.querySelector("#story").textContent = story;
+      document.querySelector("#screen").src = document.querySelector(
+        "#zoom",
+      ).href = image + ".png";
+      document.querySelector("#screen").alt =
+        "EssentialGuard screen · " + title;
+      next.textContent = action + " →";
+      next.onclick = () =>
+        (location.hash = String(((index + 1) % steps.length) + 1));
+      Array.from(nav.children).forEach((b, i) =>
+        b.setAttribute("aria-current", i === index ? "step" : "false"),
+      );
+    }
+    window.onhashchange = show;
+    show();
+  </script>
+</html>
