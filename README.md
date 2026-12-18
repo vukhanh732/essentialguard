@@ -12,6 +12,10 @@ A technician records an update. What evidence supports closing the case? Essenti
 
 [One-page project brief](docs/EssentialGuard.pdf) · [Guided walkthrough](docs/demo.md) · [Technical design](docs/architecture.md)
 
+## Deploy a private sandbox per visitor
+
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/vukhanh732/essentialguard) provisions a public synthetic demo using the free web and PostgreSQL plans. Check both plans before confirming. The free database expires after 30 days. See [deployment notes](docs/deployment.md).
+
 ## Run locally
 
 On Windows with Docker Desktop running Linux containers, open **Start-EssentialGuard.cmd** from the extracted folder. It waits for the application and database before opening the project overview. The portable command below works directly in a terminal.

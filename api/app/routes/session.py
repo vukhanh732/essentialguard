@@ -11,7 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, func, select
 
 router = APIRouter()
-origin = os.getenv("APP_ORIGIN", "http://localhost:8000")
+origin = (
+    os.getenv("APP_ORIGIN") or os.getenv("RENDER_EXTERNAL_URL") or "http://localhost:8000"
+).rstrip("/")
 demo = os.getenv("DEMO_MODE", "true") == "true"
 if not demo and not origin.startswith(("http://localhost:", "http://127.0.0.1:")):
     raise RuntimeError("Lab mode requires loopback")
