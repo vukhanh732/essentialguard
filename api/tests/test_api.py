@@ -43,12 +43,24 @@ def test_workflow_and_isolation(monkeypatch):
     assert other.get(path + "report.pdf").status_code == 404
     assert c.post("organisation", json={"organisation_id": d["orgs"][1]["id"]}).is_success
     assert c.post(path + "start", json=start).status_code == 404
-    assert all(a["finding_id"] != f["id"] for a in data(c)["events"])
+    coral = data(c)
+    assert all(a["finding_id"] != f["id"] for a in coral["events"])
+    assert coral["orgs"][1]["industry"] == "Field services"
+    assert len(coral["devices"]) == 10
+    assert sum(case["kind"] == "manual" for case in coral["cases"]) == 4
+    assert d["report"]["total"] == 14 and coral["report"]["total"] == 9
+    assert (d["report"]["overdue"], coral["report"]["overdue"]) == (3, 1)
+    assert d["report"]["statuses"][-1] == {"label": "Verified", "count": 2}
+    assert coral["report"]["statuses"][-1] == {"label": "Verified", "count": 3}
+    assert sum(day["verified"] for day in coral["report"]["activity"]) == 3
+    assert len(coral["report"]["activity"]) == 7
     assert c.get(path + "report.pdf").status_code == 404
     pdf = pymupdf.open(stream=c.get("reports/summary.pdf").content, filetype="pdf")
     assert len(pdf) > 1 and all(
         "Coral Works" in p.get_text() and "EG-1042" not in p.get_text() for p in pdf
     )
+    pdf_text = pdf[0].get_text()
+    assert all(text in pdf_text for text in ("Case status", "Case activity", "6 unresolved"))
     c.post("organisation", json={"organisation_id": d["org"]})
     c.post("simulate", json={"role": "viewer"})
     assert c.post(path + "start", json=start).status_code == 403

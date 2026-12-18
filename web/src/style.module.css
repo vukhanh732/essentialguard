@@ -585,3 +585,297 @@
     }
   }
 }
+
+.app {
+  :global(.ticket-line),
+  :global(.ticket-title),
+  :global(.icon-heading),
+  :global(.playbook-heading),
+  :global(.assignment-due) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  :global(.ticket-icon) {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border: 1px solid #d1e7e4;
+    border-radius: 7px;
+    background: #e7f5f2;
+    color: #006b61;
+  }
+  :global(.ticket-icon)[data-kind="manual"] {
+    background: #eaf0fb;
+    border-color: #d7e1f3;
+    color: #32528c;
+  }
+  :global(.ticket-title) :global(.ticket-icon) {
+    width: 43px;
+    height: 43px;
+  }
+  :global(.assignment-due) {
+    margin-top: 6px;
+    color: #475569;
+    font-size: 14px;
+  }
+  :global(.icon-heading) svg {
+    color: #006b61;
+  }
+  :global(.playbook) {
+    border-top: 3px solid #006b61;
+  }
+  :global(.playbook-heading) h2 {
+    margin: 0;
+  }
+  :global(.playbook-heading) p {
+    margin: 2px 0 0;
+    font-size: 13px;
+  }
+  :global(.playbook-next) {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+    margin: 16px 0 4px;
+    border: 1px solid #d1e7e4;
+    border-radius: 7px;
+    background: #f1f8f6;
+  }
+  :global(.playbook-next) svg {
+    margin-top: 2px;
+    color: #006b61;
+  }
+  :global(.playbook-next) h3 {
+    font-size: 15px;
+    margin: 0;
+  }
+  :global(.playbook-next) p,
+  :global(.playbook) details p {
+    font-size: 14px;
+    margin: 5px 0 0;
+  }
+  :global(.playbook) summary {
+    padding: 11px 0;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  :global(.playbook) summary svg {
+    margin-right: 5px;
+    color: #006b61;
+  }
+  :global(.playbook) details + details {
+    border-top: 1px solid #d8e0e7;
+  }
+  :global(.playbook) ol {
+    padding-left: 23px;
+    margin: 0 0 12px;
+  }
+  :global(.playbook) li + li {
+    margin-top: 10px;
+  }
+  :global(.playbook-links) {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 12px;
+  }
+  :global(.playbook-links) a {
+    font-size: 14px;
+  }
+  :global(.playbook-links) svg {
+    width: 15px;
+    height: 15px;
+  }
+  :global(.playbook-note) {
+    padding-bottom: 8px;
+  }
+  @media (max-width: 600px) {
+    :global(.ticket-title) h1 {
+      font-size: 25px;
+    }
+  }
+}
+
+.app :global(.guide-jump) {
+  display: none;
+}
+@media (max-width: 1024px) {
+  .app :global(.guide-jump) {
+    display: inline;
+  }
+}
+
+.app {
+  :global(.client-description) {
+    display: block;
+    margin-top: 3px;
+  }
+  :global(.report-metrics),
+  :global(.report-charts) {
+    display: grid;
+    gap: 16px;
+  }
+  :global(.report-metrics) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 16px;
+  }
+  :global(.report-metrics) a {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 16px;
+    background: white;
+    border: 1px solid #d8e0e7;
+    border-radius: 8px;
+    color: #14263d;
+    text-decoration: none;
+  }
+  :global(.report-metrics) a:hover {
+    border-color: #006b61;
+    background: #f4faf9;
+  }
+  :global(.report-metrics) svg {
+    margin-top: 5px;
+    color: #006b61;
+  }
+  :global(.report-metrics) span {
+    font-size: 13px;
+  }
+  :global(.report-metrics) strong {
+    display: block;
+    font-size: 24px;
+    line-height: 1.15;
+  }
+  :global(.report-charts) {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  }
+  :global(.status-bars) {
+    list-style: none;
+    padding: 0;
+    margin: 21px 0 0;
+  }
+  :global(.status-bars) li + li {
+    margin-top: 13px;
+  }
+  :global(.status-bars) li > div:first-child {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 14px;
+  }
+  :global(.status-track) {
+    height: 8px;
+    background: #e7edf2;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  :global(.status-track) span {
+    display: block;
+    height: 100%;
+  }
+  :global(.chart-legend) {
+    display: flex;
+    gap: 14px;
+    margin: 12px 0 24px;
+    font-size: 13px;
+  }
+  :global(.chart-legend) span::before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    margin-right: 6px;
+  }
+  :global(.status-track) span[data-series="opened"],
+  :global(.chart-columns) span[data-series="opened"],
+  :global(.chart-legend) span[data-series="opened"]::before {
+    background: #47658b;
+  }
+  :global(.status-track) span[data-series="verified"],
+  :global(.chart-columns) span[data-series="verified"],
+  :global(.chart-legend) span[data-series="verified"]::before {
+    background: #006b61;
+  }
+  :global(.activity-chart) {
+    display: grid;
+    grid-template-columns: 22px repeat(7, minmax(0, 1fr));
+    --plot-height: 126px;
+  }
+  :global(.chart-ticks) {
+    height: var(--plot-height);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #475569;
+    transform: translateY(-7px);
+  }
+  :global(.chart-columns) {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: var(--plot-height);
+    gap: 4px;
+    border-bottom: 1px solid #c2ceda;
+    background: linear-gradient(to bottom, #e1e8ef 1px, transparent 1px) 0 0 /
+      100% 50%;
+  }
+  :global(.chart-columns) span {
+    position: relative;
+    width: 30%;
+    max-width: 20px;
+    border-radius: 3px 3px 0 0;
+  }
+  :global(.chart-columns) b {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #14263d;
+    font-size: 11px;
+  }
+  :global(.chart-date) {
+    display: block;
+    text-align: center;
+    font-size: 11px;
+    color: #475569;
+    padding-top: 6px;
+  }
+  :global(.chart-data) {
+    margin-top: 14px;
+  }
+  :global(.chart-data) summary {
+    cursor: pointer;
+    color: #006b61;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  :global(.chart-data) tr {
+    cursor: default;
+  }
+  @media (max-width: 850px) {
+    :global(.report-charts) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+  }
+  @media (max-width: 600px) {
+    :global(.report-metrics) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    :global(.report-metrics) a {
+      padding: 11px;
+    }
+    :global(.chart-data) th {
+      padding: 9px 4px;
+    }
+    :global(.chart-data) td {
+      padding: 7px 4px;
+    }
+  }
+}

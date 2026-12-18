@@ -33,6 +33,12 @@ The app binds to loopback on port 8000 and PostgreSQL on 55432. Use localhost in
 
 Without Docker, use Python 3.10 with venv, Node 22.12+, npm, Make and a dedicated PostgreSQL 17 database. Export DATABASE_URL in the form `postgresql+psycopg://user:password@localhost/database`. Run `make setup` then `make run`. The command migrates, builds and serves the same URL. If ports are busy stop the previous EssentialGuard instance. If a migration fails check the database URL, permissions and service logs before retrying.
 
+## Client workspaces and reports
+
+Harbour IT supports two fictional clients. **Banksia Studio** is a design studio with a Windows application update backlog. **Coral Works** runs field services and has more privileged access reviews. Switching clients keeps the current view and loads that client's cases, devices, evidence and audit history.
+
+The Reports view and downloadable PDF include the current case status breakdown and seven Sydney dates of opening and verification activity. Existing sandboxes keep their work. Start a private browser window to see the latest sample scenarios.
+
 ## Triage new work
 
 Select **Review inventory**. The server offers OPS-LT-027 because the latest reading is current, below the local minimum and has no tracked application case. Choose an owner, due date and priority. **Create finding** opens the ticket. Use **Edit assignment** to record a handover. The same intake rules apply to saved lab inventories. Existing verified cases reopen automatically on a fresh regression.

@@ -1,3 +1,4 @@
+import { TicketIcon, TicketPlaybook } from "./playbook";
 import { Intake, Handover, AssignmentFields } from "./intake";
 import { Views, Manual } from "./views";
 import { createRoot } from "react-dom/client";
@@ -33,6 +34,11 @@ import {
   Circle,
   CircleCheck,
   CircleDashed,
+  CalendarClock,
+  FileDown,
+  FileSearch,
+  UserRound,
+  Wrench,
 } from "lucide-react";
 import "@fontsource-variable/inter/index.css";
 import {
@@ -94,8 +100,13 @@ function App() {
     setBusy(true);
     try {
       const result = await api<Candidate>(path, body);
-      if (path === "demo/reset" || path === "organisation") {
+      if (path === "demo/reset") {
         location.assign("/findings");
+        return;
+      }
+      if (path === "organisation") {
+        // Keep the current view but discard ticket IDs and filters from the previous client.
+        location.assign(page ? "/" + page : "/findings");
         return;
       }
       await q.refetch({ throwOnError: true });
@@ -139,6 +150,7 @@ function App() {
         <select
           aria-label="Client"
           value={d.org}
+          disabled={busy}
           onChange={(e) =>
             act("organisation", { organisation_id: e.target.value })
           }
@@ -232,6 +244,7 @@ function Queue({
     else n.delete(key);
     set(n, { replace: true });
   }
+  const client = d.orgs.find((org) => org.id === d.org);
   const open = d.cases.filter((c) => c.status !== "Verified");
   const groups = [
     ["All open", open],
@@ -258,7 +271,13 @@ function Queue({
         <div>
           <h1>Remediation queue</h1>
           <div className="subtitle">
-            Track Windows updates and privileged access reviews.
+            <strong>
+              {client?.name}
+              {client?.industry && " · " + client.industry}
+            </strong>
+            {client?.summary && (
+              <span className="client-description">{client.summary}</span>
+            )}
           </div>
         </div>
         <div className="line">
@@ -339,10 +358,15 @@ function Queue({
                     onClick={(e) => e.stopPropagation()}
                     to={"/findings/" + c.id + location.search}
                   >
-                    {c.title.split(" on ")[0]}
-                    <code>
-                      {c.code} · {c.title.split(" on ")[1]}
-                    </code>
+                    <span className="ticket-line">
+                      <TicketIcon kind={c.kind} />
+                      <span>
+                        {c.title.split(" on ")[0]}
+                        <code>
+                          {c.code} · {c.title.split(" on ")[1]}
+                        </code>
+                      </span>
+                    </span>
                   </Link>
                 </td>
                 <td>
@@ -394,7 +418,14 @@ function Detail({ d, f, act }: Props & { f: Case }) {
   const path = "findings/" + f.id + "/",
     guide = location.search.includes("guide=1"),
     before = d.evidence.find((e) => e.id === f.before_id)!,
-    decision = d.decisions.find((v) => v.finding_id === f.id),
+    decision = d.decisions.find(
+      (v) =>
+        v.finding_id === f.id &&
+        (f.status === "Verified" ||
+          (f.status !== "Open" &&
+            f.fixed_at &&
+            Date.parse(v.at) >= Date.parse(f.fixed_at))),
+    ),
     after = candidate || d.evidence.find((e) => e.id === decision?.evidence_id),
     result = candidate?.decision || decision?.result;
   const policy = d.policies.find((p) => p.id === f.policy_id)!;
@@ -408,10 +439,16 @@ function Detail({ d, f, act }: Props & { f: Case }) {
         <ArrowLeft />
         Work queue
       </Link>
-      <h1>{f.title}</h1>
+      <div className="ticket-title">
+        <TicketIcon kind={f.kind} />
+        <h1>{f.title}</h1>
+      </div>
       <div className="line">
         {f.code} · {f.priority} priority <Status f={f} />
         <Link to={"/devices/" + f.device_id}>{before.snapshot.asset_id}</Link>
+        <a className="guide-jump" href="#playbook-title">
+          Resolution guide ↓
+        </a>
       </div>
       <div className="split">
         <div>
@@ -433,7 +470,9 @@ function Detail({ d, f, act }: Props & { f: Case }) {
             <>
               {f.kind === "application" && (
                 <section>
-                  <h2>Inventory comparison</h2>
+                  <h2 className="icon-heading">
+                    <FileSearch aria-hidden="true" /> Inventory comparison
+                  </h2>
                   <p>
                     Papertrail Reader was below the local minimum{" "}
                     <b>{policy.minimum}</b> · {policy.reference}
@@ -441,7 +480,9 @@ function Detail({ d, f, act }: Props & { f: Case }) {
                   <div className="compare">
                     {[before, after].map((e, i) => (
                       <article key={i}>
-                        <b>{i ? "After" : "Before"}</b>
+                        <b>
+                          {i ? "Verification snapshot" : "Original inventory"}
+                        </b>
                         {e ? (
                           <>
                             <h2>
@@ -481,13 +522,15 @@ function Detail({ d, f, act }: Props & { f: Case }) {
                 </section>
               )}
               <section>
-                <h2>Next action</h2>
+                <h2 className="icon-heading">
+                  <Wrench aria-hidden="true" /> Next action
+                </h2>
                 {f.status === "Verified" ? (
                   <a
                     className="primary"
                     href={"/api/v1/" + path + "report.pdf"}
                   >
-                    Download evidence record
+                    <FileDown aria-hidden="true" /> Download evidence record
                   </a>
                 ) : d.role !== "analyst" ? (
                   <p>Analyst permission required.</p>
@@ -604,15 +647,32 @@ function Detail({ d, f, act }: Props & { f: Case }) {
           )}
         </div>
         <aside>
+          <TicketPlaybook
+            f={f}
+            asset={before.snapshot.asset_id}
+            beforeId={before.id}
+            minimum={policy.minimum}
+            hours={d.hours}
+            reason={result}
+            role={d.role}
+          />
           <section>
-            <h2>Assignment</h2>
-            {f.owner || "Unassigned"} · {day(f.due)}
+            <h2 className="icon-heading">
+              <UserRound aria-hidden="true" /> Assignment
+            </h2>
+            <div>{f.owner || "Unassigned"}</div>
+            <div className="assignment-due">
+              <CalendarClock aria-hidden="true" />{" "}
+              {f.overdue ? "Overdue" : "Due"} {day(f.due)}
+            </div>
             {d.role === "analyst" && f.status !== "Verified" && (
               <Handover f={f} act={act} />
             )}
           </section>
           <section>
-            <h2>Activity</h2>
+            <h2 className="icon-heading">
+              <History aria-hidden="true" /> Activity
+            </h2>
             {d.events
               .filter((a) => a.finding_id === f.id)
               .map((a) => (
@@ -621,7 +681,12 @@ function Detail({ d, f, act }: Props & { f: Case }) {
                   <br />
                   {a.details}
                   <code>
-                    {stamp(a.at)} {a.evidence_id?.slice(0, 8)}
+                    {stamp(a.at)}{" "}
+                    {a.evidence_id && (
+                      <Link to={"/evidence/" + a.evidence_id}>
+                        Snapshot {a.evidence_id.slice(0, 8)}
+                      </Link>
+                    )}
                   </code>
                 </p>
               ))}

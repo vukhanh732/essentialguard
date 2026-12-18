@@ -1,13 +1,17 @@
+import { ShieldCheck, FileDown } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
-import { type Props, type Case, stamp, day, api } from "./data";
+import { Reports } from "./reports";
+import { type Props, type Case, stamp, api } from "./data";
 export function Manual({ d, f, act }: Props & { f: Case }) {
   const a = d.attempts.find((a) => a.finding_id === f.id),
     r = a?.review;
   const path = "findings/" + f.id + "/";
   return (
     <section>
-      <h2>Validate the initial access request</h2>
+      <h2 className="icon-heading">
+        <ShieldCheck aria-hidden="true" /> Validate the initial access request
+      </h2>
       <p>
         LAB-ADM-01 v1 · Review the fictional administrator request against role
         needs. A different person must approve it.
@@ -27,7 +31,9 @@ export function Manual({ d, f, act }: Props & { f: Case }) {
         </article>
       )}
       {f.status === "Verified" ? (
-        <a href={"/api/v1/" + path + "report.pdf"}>Download evidence record</a>
+        <a className="primary" href={"/api/v1/" + path + "report.pdf"}>
+          <FileDown aria-hidden="true" /> Download evidence record
+        </a>
       ) : d.role === "analyst" ? (
         <>
           <form
@@ -51,21 +57,28 @@ export function Manual({ d, f, act }: Props & { f: Case }) {
                 name="basis"
                 required
                 minLength={15}
-                defaultValue="Lab request ADM-31 matches the finance support roster."
+                defaultValue={
+                  d.demo
+                    ? "Lab request ADM-31 matches the finance support roster."
+                    : ""
+                }
+                placeholder="Request reference, approved scope and reason"
               />
             </label>
             <label>
               Comments
               <input
                 name="comments"
-                defaultValue="Temporary group membership"
+                defaultValue={d.demo ? "Temporary group membership" : ""}
               />
             </label>
             <button className="primary">Submit for review</button>
           </form>
           <p>
-            Valid for 30 days from {stamp(d.now)}. Switch to Oliver Reed in the
-            role simulation to review.
+            Valid for 30 days from {stamp(d.now)}.{" "}
+            {d.demo
+              ? "Switch to Oliver Reed in the role simulation to review."
+              : "An independent reviewer must review this submission."}
           </p>
         </>
       ) : d.role === "reviewer" && r ? (
@@ -315,83 +328,7 @@ export function Views({
       </>
     );
   }
-  if (page === "reports")
-    return (
-      <>
-        <div className="row">
-          <h1>Client summary</h1>
-          <a className="primary" href="/api/v1/reports/summary.pdf">
-            Download PDF
-          </a>
-        </div>
-        <section>
-          <h2>
-            {d.orgs.find((o) => o.id === d.org)?.name} · Selected checks only
-          </h2>
-          <p>As of {stamp(d.now)}</p>
-          <b>
-            {open.length} unresolved · {open.filter((f) => f.overdue).length}{" "}
-            overdue ·{" "}
-            {open.filter((f) => f.status === "Awaiting evidence").length}{" "}
-            awaiting evidence
-          </b>
-          <p>
-            Open includes all unresolved cases. Cases past their Sydney due date
-            can also be awaiting evidence.
-          </p>
-          <h2>Opened and verified by day</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Sydney date</th>
-                <th>Opened</th>
-                <th>Verified</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...new Set(d.events.map((a) => stamp(a.at).split(",")[0]))].map(
-                (date) => (
-                  <tr key={date}>
-                    <td>{date}</td>
-                    {["Opened", "Verified"].map((action) => {
-                      const n = d.events.filter(
-                        (a) =>
-                          a.action === action &&
-                          stamp(a.at).split(",")[0] === date,
-                      ).length;
-                      return (
-                        <td key={action}>
-                          {action} {n}{" "}
-                          <meter
-                            aria-label={action}
-                            value={n}
-                            max={cases.length}
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ),
-              )}
-            </tbody>
-          </table>
-        </section>
-        <section>
-          <h2>Outstanding actions</h2>
-          {open.map((f) => (
-            <article key={f.id}>
-              <Link to={"/findings/" + f.id}>
-                {f.code} · {f.title}
-              </Link>
-              <p>
-                {f.owner || "Unassigned"} · {f.overdue ? "Overdue" : "Due"}{" "}
-                {day(f.due)} · {f.status} · {f.observation}
-              </p>
-            </article>
-          ))}
-        </section>
-      </>
-    );
+  if (page === "reports") return <Reports d={d} />;
   return (
     <>
       <div className="portfolio">
@@ -451,6 +388,13 @@ export function Views({
             </p>
           </article>
         </section>
+        <h2>Two client workspaces</h2>
+        <p>
+          Harbour IT supports two fictional clients. Banksia Studio is a design
+          studio with a Windows update backlog. Coral Works runs field services
+          and has more privileged access reviews. Use the Client switcher to see
+          each organisation’s own queue, inventory, evidence and reports.
+        </p>
         <h2>How the demo works</h2>
         <p>
           React displays server decisions. FastAPI checks the device, product,

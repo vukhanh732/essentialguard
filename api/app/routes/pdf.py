@@ -1,3 +1,4 @@
+from datetime import date
 from io import BytesIO
 from textwrap import wrap
 
@@ -23,7 +24,7 @@ def summary(s=Depends(context), db=Depends(get_db)):
 def render(data, f=None):
     stream = BytesIO()
     c = Canvas(stream, pagesize=A4)
-    name = next(o.name for o in data["orgs"] if o.id == data["org"])
+    name = next(o["name"] for o in data["orgs"] if o["id"] == data["org"])
 
     def header():
         c.setFillColor("#14263d")
@@ -35,7 +36,7 @@ def render(data, f=None):
         c.drawString(
             40,
             759,
-            ("Evidence record" if f else "Outstanding actions")
+            ("Evidence record" if f else "Client summary")
             + data["now"].astimezone(SYDNEY).strftime("     %d %b %Y, %H:%M %Z"),
         )
         c.setFillColor("#475569")
@@ -113,12 +114,16 @@ def render(data, f=None):
             line(decision.result["reason"])
         line("Limited to this observation. Installation history and patch timeliness are unknown.")
     else:
-        cases = [v for v in data["cases"] if v.status != "Verified"]
+        metrics = data["report"]
         line(
-            f"{len(cases)} unresolved   /   {sum(v.overdue for v in cases)} overdue   /   {sum(v.status == 'Awaiting evidence' for v in cases)} awaiting evidence",
+            f"{metrics['unresolved']} unresolved   /   {metrics['overdue']} overdue   /   {metrics['awaiting_evidence']} awaiting evidence",
             True,
         )
         line("Overdue means past the Sydney due date. Both subsets can overlap.")
+        draw_charts(c, metrics, y)
+        y -= 174
+        line("Outstanding actions", True)
+        cases = [v for v in data["cases"] if v.status != "Verified"]
         for v in cases:
             if y < 140:
                 c.showPage()
@@ -135,3 +140,59 @@ def render(data, f=None):
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{f.code if f else "summary"}.pdf"'},
     )
+
+
+def draw_charts(canvas, metrics, top):
+    """Draw vector charts with selectable counts and date labels."""
+    ink = "#14263d"
+    slate = "#47658b"
+    teal = "#006b61"
+
+    def bar(x, y, width, height, colour):
+        if width > 0 and height > 0:
+            canvas.setFillColor(colour)
+            canvas.rect(x, y, width, height, stroke=0, fill=1)
+
+    def label(x, y, value, size=9, colour=ink, bold=False):
+        canvas.setFillColor(colour)
+        canvas.setFont("Helvetica-Bold" if bold else "Helvetica", size)
+        canvas.drawString(x, y, str(value))
+
+    label(40, top - 10, "Case status", 11, bold=True)
+    label(40, top - 24, f"{metrics['total']} cases")
+    for index, status in enumerate(metrics["statuses"]):
+        y = top - 43 - index * 23
+        label(40, y, status["label"])
+        label(214, y, status["count"], bold=True)
+        bar(40, y - 9, 188, 5, "#e7edf2")
+        bar(
+            40,
+            y - 9,
+            188 * status["count"] / max(1, metrics["total"]),
+            5,
+            teal if status["label"] == "Verified" else slate,
+        )
+
+    label(260, top - 10, "Case activity", 11, bold=True)
+    bar(260, top - 25, 7, 7, slate)
+    label(271, top - 25, "Opened")
+    bar(323, top - 25, 7, 7, teal)
+    label(334, top - 25, "Verified")
+    days = metrics["activity"]
+    max_count = max(2, *(max(d["opened"], d["verified"]) for d in days))
+    scale = 2 * ((max_count + 1) // 2)
+    base, height = top - 137, 87
+    for tick in (0, scale // 2, scale):
+        y = base + height * tick / scale
+        label(256, y - 3, tick, 8)
+        canvas.setStrokeColor("#d8e0e7")
+        canvas.line(272, y, 552, y)
+    for i, bucket in enumerate(days):
+        x = 278 + i * 39
+        for offset, key, colour in [(0, "opened", slate), (14, "verified", teal)]:
+            n = bucket[key]
+            bar_height = height * n / scale
+            bar(x + offset, base, 11, bar_height, colour)
+            if n:
+                label(x + offset + 3, base + bar_height + 3, n, 8)
+        label(x, base - 14, date.fromisoformat(bucket["date"]).strftime("%d %b"), 8)

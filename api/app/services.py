@@ -5,7 +5,6 @@ import hashlib
 import json
 from dataclasses import asdict
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 
 from app.db.models import (
     Attempt,
@@ -19,9 +18,21 @@ from app.db.models import (
     User,
     Verification,
 )
-from app.domain.rules import evaluate, review_eligible, version
+from app.domain.rules import SYDNEY, evaluate, review_eligible, version
 from fastapi import HTTPException
 from sqlalchemy import select
+
+
+CLIENT_PROFILES = {
+    "Banksia Studio": {
+        "industry": "Design studio",
+        "summary": "Finance and design laptops with a backlog of Windows application updates.",
+    },
+    "Coral Works": {
+        "industry": "Field services",
+        "summary": "Dispatch and field laptops with more privileged access reviews and fewer pending updates.",
+    },
+}
 
 
 def event(db, org, finding, actor, action, details, now, evidence=None):
@@ -62,7 +73,18 @@ def seed(db, sandbox, now):
         db.flush()
         users.append(user)
     orgs = []
-    for index, name in enumerate(["Banksia Studio", "Coral Works"]):
+    for name in CLIENT_PROFILES:
+        banksia = name == "Banksia Studio"
+        case_count = 14 if banksia else 9
+        manual_indices = {5, 10} if banksia else {3, 5, 6, 8}
+        awaiting_indices = {2, 3, 4, 5} if banksia else {2, 5}
+        verified_days = {12: 2, 13: 1} if banksia else {1: 4, 4: 2, 7: 1}
+        overdue_indices = {1, 2, 5} if banksia else {5}
+        departments = (
+            ("Finance", "Design", "Operations")
+            if banksia
+            else ("Dispatch", "Field crew", "Workshop")
+        )
         org = Organisation(name=name, sandbox_id=sandbox.id)
         db.add(org)
         db.flush()
@@ -73,20 +95,18 @@ def seed(db, sandbox, now):
         db.add(policy)
         db.flush()
         devices = []
-        for i in range(14):
+        for i in range(case_count):
             asset = (
-                "FIN-LT-014"
-                if index == 0 and i == 0
-                else f"{'BS' if index == 0 else 'CW'}-LT-{i + 1:03}"
+                "FIN-LT-014" if banksia and i == 0 else f"{'BS' if banksia else 'CW'}-LT-{i + 1:03}"
             )
-            device = Device(
-                org_id=org.id, asset_id=asset, owner=["Finance", "Design", "Operations"][i % 3]
-            )
+            device = Device(org_id=org.id, asset_id=asset, owner=departments[i % len(departments)])
             db.add(device)
             db.flush()
             devices.append(device)
         intake = Device(
-            org_id=org.id, asset_id="OPS-LT-027" if index == 0 else "CW-LT-027", owner="Operations"
+            org_id=org.id,
+            asset_id="OPS-LT-027" if banksia else "CW-LT-027",
+            owner="Operations" if banksia else "Workshop",
         )
         db.add(intake)
         db.flush()
@@ -107,26 +127,37 @@ def seed(db, sandbox, now):
         event(
             db, org.id, None, "Inventory service", "Imported", intake.asset_id, received, record.id
         )
-        for i in range(14):
+        for i in range(case_count):
             device = devices[i]
-            collected = now - timedelta(hours=80 if i >= 12 or i in (2, 3, 4, 5) else 3 + i)
+            manual = i in manual_indices
+            status = "Open"
+            if i in verified_days:
+                status = "Verified"
+                verified_at = now - timedelta(days=verified_days[i])
+                fixed_at = verified_at - timedelta(hours=18)
+            elif i in awaiting_indices:
+                status = "Awaiting evidence"
+                fixed_at = now - timedelta(days=2)
+            else:
+                fixed_at = None
+            collected = (
+                fixed_at - timedelta(hours=12 + (i % 3) * 12)
+                if fixed_at
+                else now - timedelta(hours=3 + i)
+            )
             snapshot = dict(
                 schema_version=1,
                 asset_id=device.asset_id,
                 collected_at=collected.isoformat(),
                 source="synthetic",
                 software=[
-                    dict(
-                        product_id="papertrail-reader", version="4.9.1" if i in (5, 10) else "4.8.2"
-                    )
+                    dict(product_id="papertrail-reader", version="4.9.1" if manual else "4.8.2")
                 ],
             )
             before, _ = add_evidence(db, org.id, device.id, snapshot, collected)
-            manual = i in (5, 10)
-            status = "Verified" if i >= 12 else "Awaiting evidence" if i in (2, 3, 4, 5) else "Open"
             finding = Finding(
                 org_id=org.id,
-                code=f"EG-{1042 + i if index == 0 else 2042 + i}",
+                code=f"EG-{(1042 if banksia else 2042) + i}",
                 device_id=device.id,
                 policy_id=policy.id,
                 before_id=before.id,
@@ -135,11 +166,13 @@ def seed(db, sandbox, now):
                 else f"Update Papertrail Reader on {device.asset_id}",
                 kind="manual" if manual else "application",
                 priority=["High", "Medium", "High", "Low"][i % 4],
-                owner=None if i == 0 else ["Mia Chen", "Oliver Reed"][i % 2],
-                due=now.astimezone(ZoneInfo("Australia/Sydney")).date()
-                + timedelta(days=-2 if i in (1, 2, 5) else 0 if i == 0 else 2 + i),
+                owner=None
+                if banksia and i == 0
+                else ["Mia Chen", "Oliver Reed"][(i + int(not banksia)) % 2],
+                due=now.astimezone(SYDNEY).date()
+                + timedelta(days=-2 if i in overdue_indices else 0 if i == 0 else 2 + i),
                 status=status,
-                fixed_at=now - timedelta(days=2) if status == "Awaiting evidence" else None,
+                fixed_at=fixed_at if not manual else None,
                 observation="Needs manual review" if manual else "Below baseline",
             )
             db.add(finding)
@@ -154,8 +187,8 @@ def seed(db, sandbox, now):
                 collected + timedelta(minutes=2),
                 before.id,
             )
-            if not manual and status in ("Verified", "Awaiting evidence"):
-                at = now - timedelta(days=2)
+            if finding.fixed_at:
+                at = finding.fixed_at
                 db.add(
                     Attempt(
                         org_id=org.id,
@@ -175,14 +208,13 @@ def seed(db, sandbox, now):
                     at,
                 )
             if status == "Verified":
-                finding.fixed_at = now - timedelta(days=2)
                 good = {
                     **snapshot,
-                    "collected_at": (now - timedelta(days=1)).isoformat(),
+                    "collected_at": verified_at.isoformat(),
                     "software": [dict(product_id="papertrail-reader", version="4.9.1")],
                 }
-                after, _ = add_evidence(db, org.id, device.id, good, now - timedelta(days=1))
-                finding.last_collection = now - timedelta(days=1)
+                after, _ = add_evidence(db, org.id, device.id, good, verified_at)
+                finding.last_collection = verified_at
                 finding.observation = "Meets baseline"
                 result = evaluate(
                     asset=device.asset_id,
@@ -190,14 +222,14 @@ def seed(db, sandbox, now):
                     minimum=policy.minimum,
                     snapshot=good,
                     fixed_at=finding.fixed_at,
-                    now=now - timedelta(days=1),
+                    now=verified_at,
                 )
                 db.add(
                     Verification(
                         org_id=org.id,
                         finding_id=finding.id,
                         evidence_id=after.id,
-                        at=now - timedelta(days=1),
+                        at=verified_at,
                         actor="Mia Chen",
                         result=asdict(result),
                         policy_reference=policy.reference,
@@ -212,7 +244,7 @@ def seed(db, sandbox, now):
                     "Mia Chen",
                     "Verified",
                     "Synthetic historical verification.",
-                    now - timedelta(days=1),
+                    verified_at,
                     after.id,
                 )
             if manual and status == "Awaiting evidence":
@@ -221,12 +253,12 @@ def seed(db, sandbox, now):
                         org_id=org.id,
                         finding_id=finding.id,
                         actor="Mia Chen",
-                        note="Review of the lab finance administrator group.",
-                        at=now - timedelta(days=8),
+                        note=f"Review of the lab {device.owner.lower()} administrator group.",
+                        at=collected + timedelta(minutes=5),
                         review={
                             "basis": "Fictional access register and documented role requirements reviewed.",
                             "comments": "Synthetic review requires renewal.",
-                            "reviewed_at": (now - timedelta(days=8)).isoformat(),
+                            "reviewed_at": (collected + timedelta(minutes=5)).isoformat(),
                             "expires_at": (now - timedelta(days=1)).isoformat(),
                         },
                     )

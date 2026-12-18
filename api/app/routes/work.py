@@ -15,6 +15,7 @@ from app.db.models import (
     utcnow,
 )
 from app.db.session import get_db
+from app.domain.reporting import report_metrics
 from app.domain.rules import SYDNEY, overdue
 from app.routes.session import context, demo
 from fastapi import APIRouter, Depends, HTTPException
@@ -62,6 +63,8 @@ def save(db, s, f, action, details):
 def workspace(db=Depends(get_db), s=Depends(context)):
     now = utcnow()
     cases = sorted(rows(db, Finding, s), key=lambda f: f.code)
+    today = now.astimezone(SYDNEY).date()
+    events = sorted(rows(db, Audit, s), key=lambda a: a.at, reverse=True)
     for f in cases:
         f.overdue = overdue(f.due, f.status, now)
     orgs = (
@@ -76,17 +79,18 @@ def workspace(db=Depends(get_db), s=Depends(context)):
     result = dict(
         intake=options(db, s, now),
         hours=int(os.getenv("FRESHNESS_HOURS", "24")),
-        orgs=orgs,
+        orgs=[dict(o, **svc.CLIENT_PROFILES.get(o.name, {})) for o in orgs],
+        report=report_metrics(cases, events, today),
         org=s.active_org,
         actor=s.actor,
         role=s.role,
         demo=demo,
         now=now,
-        today=now.astimezone(SYDNEY).date(),
+        today=today,
         cases=cases,
         devices=rows(db, Device, s),
         policies=rows(db, Policy, s),
-        events=sorted(rows(db, Audit, s), key=lambda a: a.at, reverse=True),
+        events=events,
         evidence=sorted(rows(db, Evidence, s), key=lambda a: a.received_at, reverse=True),
         attempts=sorted(rows(db, Attempt, s), key=lambda a: a.at, reverse=True),
         decisions=sorted(rows(db, Verification, s), key=lambda a: a.at, reverse=True),

@@ -28,6 +28,7 @@ export type Evidence = Row & {
   device_id: string;
 };
 export type Decision = {
+  code?: string;
   reason: string;
   eligible: boolean;
   observation: string;
@@ -41,7 +42,15 @@ export type Data = {
     collected: string;
   })[];
   hours: number;
-  orgs: (Row & { name: string })[];
+  orgs: (Row & { name: string; industry?: string; summary?: string })[];
+  report: {
+    total: number;
+    unresolved: number;
+    overdue: number;
+    awaiting_evidence: number;
+    statuses: { label: string; count: number }[];
+    activity: { date: string; opened: number; verified: number }[];
+  };
   org: string;
   actor: string;
   role: string;
@@ -73,6 +82,7 @@ export type Data = {
   })[];
   decisions: (Row & {
     finding_id: string;
+    at: string;
     result: Decision;
     evidence_id: string;
   })[];
