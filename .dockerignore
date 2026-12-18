@@ -1,0 +1,12 @@
+**
+!web/
+!web/src/**
+!web/public/**
+!web/*.json
+!web/index.html
+!api/
+!api/requirements.txt
+!api/alembic.ini
+!api/app/**
+!api/migrations/**
+**/__pycache__/

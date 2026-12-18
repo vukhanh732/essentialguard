@@ -1,0 +1,127 @@
+import os
+
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv("CHROME"))
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_default_timeout(3500)
+    page.goto("http://localhost:8000/findings", wait_until="networkidle")
+    print(page.locator("body").inner_text()[:190], errors)
+    page.emulate_media(reduced_motion="reduce")
+    page.screenshot(path="docs/screenshots/queue.png")
+
+    def click(label):
+        page.get_by_text(label, exact=True).first.click()
+
+    click("Try a sample case")
+    click("Start work")
+    click("Record fix")
+    click("Check evidence")
+    page.get_by_text("This inventory was collected", exact=False).first.wait_for()
+    page.get_by_label("Sample", exact=True).select_option("fresh")
+    click("Check evidence")
+    page.get_by_text("Verify and close").wait_for()
+    page.screenshot(path="docs/screenshots/comparison.png")
+    click("Verify and close")
+    page.get_by_text("Download evidence record").wait_for()
+    page.reload(wait_until="networkidle")
+    page.get_by_text("Download evidence record").wait_for()
+    page.screenshot(path="docs/screenshots/verified.png")
+    assert not errors, errors
+    import pymupdf
+
+    with page.expect_download() as download:
+        click("Download evidence record")
+    pdf = pymupdf.open(download.value.path(), filetype="pdf")
+    assert len(pdf) == 1 and "EG-1042" in pdf[0].get_text()
+    pdf[0].get_pixmap().save("docs/screenshots/pdf.png")
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.get_by_label("Reset sandbox").click()
+    page.wait_for_url("**/findings")
+    page.wait_for_load_state("networkidle")
+    page.get_by_text("Try a sample case").focus()
+    page.keyboard.press("Enter")
+    page.get_by_text("Start work", exact=True).wait_for()
+    page.keyboard.press("Tab")
+    page.go_back(wait_until="networkidle")
+    page.get_by_label("Search", exact=True).fill("missing-case")
+    page.get_by_text("No matching cases.", exact=False).wait_for()
+    click("Clear")
+    guide = page.locator("a[href*=guide]").first.get_attribute("href")[1:]
+    for width in [360, 390, 768, 1024, 1440]:
+        page.set_viewport_size({"width": width, "height": 850})
+        for route in [
+            "findings",
+            "devices",
+            "evidence",
+            "reports",
+            "activity",
+            "about",
+            "intake",
+            guide,
+        ]:
+            page.goto("http://localhost:8000/" + route, wait_until="domcontentloaded")
+            page.locator("h1").wait_for()
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width, route)
+            if width == 390 and route == "findings":
+                page.screenshot(path="docs/screenshots/mobile.png")
+            if width == 1440 and route in ("intake", "about"):
+                page.screenshot(path=f"docs/screenshots/{route}.png", full_page=True)
+            if width == 1440:
+                page.evaluate(open("web/node_modules/axe-core/axe.min.js").read())
+                issues = page.evaluate(
+                    "async()=> (await axe.run()).violations.map(v=>[v.id,v.nodes[0].target])"
+                )
+                assert not issues, (route, issues)
+    assert not errors, errors
+    page.goto("http://localhost:8000/findings", wait_until="networkidle")
+    click("Review inventory (1)")
+    page.locator("form select[name=owner]").select_option("Oliver Reed")
+    page.get_by_role("button", name="Create finding").click()
+    page.get_by_text("Update Papertrail Reader on OPS-LT-027", exact=True).wait_for()
+    click("Edit assignment")
+    page.locator("aside select").select_option("Mia Chen")
+    click("Save assignment")
+    page.get_by_text("Assignment updated", exact=True).wait_for()
+    page.goto("http://localhost:8000/findings", wait_until="networkidle")
+    page.get_by_text("Review administrative access", exact=False).first.click()
+    click("Submit for review")
+    page.get_by_text("Review submitted", exact=True).wait_for()
+    page.get_by_label("Simulate role").select_option("reviewer")
+    page.locator("select[name=result]").select_option("Approve")
+    page.get_by_label("Reviewer comments").fill("Checked the role register")
+    click("Save review")
+    page.get_by_text("Download evidence record").wait_for()
+    page.goto("http://localhost:8000/reports", wait_until="networkidle")
+    with page.expect_download() as summary:
+        click("Download PDF")
+    report = pymupdf.open(summary.value.path(), filetype="pdf")
+    assert len(report) > 1 and all("Banksia Studio" in p.get_text() for p in report)
+    report[0].get_pixmap().save("docs/screenshots/summary.png")
+    page.get_by_label("Client", exact=True).select_option(label="Coral Works")
+    page.get_by_text("EG-2042", exact=False).wait_for()
+    page.get_by_text("EG-2042", exact=False).click()
+    page.get_by_text("Analyst permission required.", exact=True).wait_for()
+    assert not errors, errors
+    # Delay and stretch only the display fixture, after all real writes are complete.
+    import time
+
+    def slow_workspace(route):
+        response = route.fetch()
+        payload = response.json()
+        payload["cases"][0]["title"] = "Update Papertrail Reader on " + "FIN-" + "A" * 70
+        payload["cases"][0]["due"] = "9999-12-31"
+        time.sleep(0.35)
+        route.fulfill(response=response, json=payload)
+
+    page.route("**/api/v1/findings", slow_workspace)
+    page.set_viewport_size({"width": 360, "height": 800})
+    page.goto("http://localhost:8000/findings", wait_until="domcontentloaded")
+    page.get_by_text("Opening your workspace…").wait_for()
+    page.get_by_text("9999", exact=False).first.wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    assert not errors, errors
+    browser.close()

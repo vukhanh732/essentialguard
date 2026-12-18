@@ -1,0 +1,24 @@
+<!doctype html><html lang="en-AU"><meta charset="utf-8"><title>EssentialGuard | Windows remediation</title>
+<style>
+@page{size:A4;margin:14mm}
+*{box-sizing:border-box}body{margin:auto;max-width:690px;font:15px/1.5 Arial,sans-serif;color:#14263d}
+header,footer{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:#475569}
+header{border-bottom:2px solid #006b61;padding-bottom:12px}b,h2{color:#006b61}
+h1{font-size:43px;letter-spacing:-1.6px;margin:16px 0 0;line-height:1.18}
+p{margin:8px 0 16px}img{width:100%;border:1px solid #d8e0e7;display:block;border-radius:6px}
+h2{font-size:17px;margin:17px 0 4px}section{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+footer{border-top:1px solid #bccbd6;padding-top:12px}
+@media screen{body{padding:16px}}@media screen and (max-width:500px){section{display:block}}
+</style>
+<header><b>IT SUPPORT &nbsp; / &nbsp; SECURITY ENGINEERING</b><span>Independent project · Synthetic data</span></header>
+<h1>EssentialGuard</h1>
+<p>A Windows support team needs to know which updates are outstanding, who owns them and whether the evidence justifies closing a ticket.</p>
+<img src="screenshots/comparison.png" alt="A verified inventory comparison for FIN-LT-014 showing version 4.8.2 before an update and 4.9.1 after">
+<section><div><h2>A failed check analysts can explain</h2>
+A technician reports an update on FIN-LT-014. The first inventory predates the fix, so the ticket stays open. A new reading of 4.9.1 meets the local 4.9.0 minimum and allows analyst sign-off.</div>
+<div><h2>What the application records</h2>
+The server checks product, device and timestamps, then saves the decision with its evidence and audit event in one transaction. A later regression reopens the ticket and preserves the previous decision.</div></section>
+<h2>Implementation and testing</h2>
+<p>React and TypeScript power the work queue. FastAPI and PostgreSQL enforce client isolation and review permissions. Playwright exercises the workflow, PDF exports and responsive layouts. The demo uses fictional policies and makes no organisational compliance claim.</p>
+<footer><b>Selected Essential Eight checks</b><span>Local demo &nbsp; · &nbsp; Docker Compose &nbsp; · &nbsp; /about</span></footer>
+</html>

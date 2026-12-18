@@ -1,0 +1,640 @@
+import { Intake, Handover, AssignmentFields } from "./intake";
+import { Views, Manual } from "./views";
+import { createRoot } from "react-dom/client";
+import { useState, useEffect } from "react";
+import {
+  BrowserRouter,
+  NavLink,
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
+import {
+  ListChecks,
+  Laptop,
+  Files,
+  ChartColumn,
+  History,
+  Info,
+  RotateCcw,
+  Building2,
+  Play,
+  Search,
+  ChevronRight,
+  Menu,
+  ArrowLeft,
+  Clock3,
+  Circle,
+  CircleCheck,
+  CircleDashed,
+} from "lucide-react";
+import "@fontsource-variable/inter/index.css";
+import {
+  load,
+  api,
+  stamp,
+  day,
+  type Case,
+  type Candidate,
+  type Props,
+} from "./data";
+import css from "./style.module.css";
+const client = new QueryClient();
+const nav = [
+  ["findings", "Work queue", ListChecks],
+  ["devices", "Devices", Laptop],
+  ["evidence", "Evidence", Files],
+  ["reports", "Reports", ChartColumn],
+  ["activity", "Activity", History],
+  ["about", "About", Info],
+] as const;
+function App() {
+  const q = useQuery({
+    queryKey: ["workspace"],
+    queryFn: load,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [menu, toggle] = useState(false);
+  const loc = useLocation(),
+    go = useNavigate();
+  const [, page, id] = loc.pathname.split("/");
+  useEffect(() => {
+    document.title =
+      (nav.find((n) => n[0] === page)?.[1] || "Work queue") +
+      " · EssentialGuard";
+    window.scrollTo(0, 0);
+    toggle(false);
+    setError("");
+  }, [loc.pathname]);
+  const d = q.data;
+  if (!d)
+    return (
+      <p role="status">
+        {q.error ? (
+          <>
+            {q.error.message}{" "}
+            <button onClick={() => location.reload()}>Reload</button>
+          </>
+        ) : (
+          "Opening your workspace…"
+        )}
+      </p>
+    );
+  const act: Props["act"] = async (path, body = {}, done) => {
+    setError("");
+    setBusy(true);
+    try {
+      const result = await api<Candidate>(path, body);
+      if (path === "demo/reset" || path === "organisation") {
+        location.assign("/findings");
+        return;
+      }
+      await q.refetch({ throwOnError: true });
+      await done?.(result);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const f = d.cases.find((c) => c.id === id);
+  return (
+    <div className={css.app}>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <nav className={menu ? "show" : ""}>
+        <strong>
+          <img width="36" height="36" src="/mark.svg" alt="" />
+          EssentialGuard
+        </strong>
+        <small>Harbour IT</small>
+        {nav.map(([path, name, Icon]) => (
+          <NavLink key={path} to={"/" + path}>
+            <Icon />
+            {name}
+          </NavLink>
+        ))}
+        <footer>Selected Essential Eight checks</footer>
+      </nav>
+      <header>
+        <button
+          className="mobile"
+          aria-label="Navigation"
+          aria-expanded={menu}
+          onClick={() => toggle(!menu)}
+        >
+          <Menu />
+        </button>
+        <Building2 />
+        <select
+          aria-label="Client"
+          value={d.org}
+          onChange={(e) =>
+            act("organisation", { organisation_id: e.target.value })
+          }
+        >
+          {d.orgs.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+            </option>
+          ))}
+        </select>
+        <span className="demo">{d.demo ? "Synthetic demo" : "Local lab"}</span>
+        <button
+          aria-label="Reset sandbox"
+          onClick={() =>
+            confirm(
+              "Replace both clients in your sandbox with the original samples?",
+            ) && act("demo/reset")
+          }
+        >
+          <RotateCcw />
+          <span>Reset</span>
+        </button>
+        {d.demo ? (
+          <select
+            aria-label="Simulate role"
+            value={d.role}
+            onChange={(e) => act("simulate", { role: e.target.value })}
+          >
+            <option value="analyst">Mia Chen · Analyst (simulation)</option>
+            <option value="reviewer">
+              Oliver Reed · Reviewer (simulation)
+            </option>
+            <option value="viewer">Alex Morgan · Viewer (simulation)</option>
+          </select>
+        ) : (
+          d.actor
+        )}
+      </header>
+      <main id="main">
+        <div aria-live="polite">{busy ? "Saving…" : ""}</div>
+        {error && (
+          <p role="alert">
+            {error} <button onClick={() => location.reload()}>Reload</button>
+          </p>
+        )}
+        <fieldset disabled={busy}>
+          {page === "intake" ? (
+            <Intake d={d} act={act} />
+          ) : page === "findings" && id ? (
+            f ? (
+              <Detail key={id + d.role} d={d} f={f} act={act} />
+            ) : (
+              <p>
+                Case unavailable. <Link to="/findings">Return to queue</Link>
+              </p>
+            )
+          ) : page && page !== "findings" ? (
+            <Views page={page} id={id} d={d} act={act} />
+          ) : (
+            <Queue d={d} go={go} />
+          )}
+        </fieldset>
+      </main>
+    </div>
+  );
+}
+function Status({ f }: { f: Case }) {
+  const Icon =
+    { Open: Circle, "In progress": CircleDashed, Verified: CircleCheck }[
+      f.status
+    ] || Clock3;
+  return (
+    <span className="status" data-state={f.status}>
+      <Icon />
+      {f.status}
+    </span>
+  );
+}
+function Queue({
+  d,
+  go,
+}: {
+  d: Props["d"];
+  go: ReturnType<typeof useNavigate>;
+}) {
+  const [p, set] = useSearchParams();
+  function update(key: string, value: string) {
+    const n = new URLSearchParams(p);
+    n.delete("page");
+    if (value) n.set(key, value);
+    else n.delete(key);
+    set(n, { replace: true });
+  }
+  const open = d.cases.filter((c) => c.status !== "Verified");
+  const groups = [
+    ["All open", open],
+    ["Overdue", open.filter((c) => c.overdue)],
+    ["Awaiting evidence", open.filter((c) => c.status === "Awaiting evidence")],
+    ["Verified", d.cases.filter((c) => c.status === "Verified")],
+  ] as const;
+  const tab = groups.find((g) => g[0] === p.get("status")) || groups[0];
+  const list = tab[1].filter(
+    (c) =>
+      (c.title + c.code)
+        .toLowerCase()
+        .includes((p.get("q") || "").toLowerCase()) &&
+      (!p.get("owner") || (c.owner || "Unassigned") === p.get("owner")) &&
+      (!p.get("priority") || c.priority === p.get("priority")),
+  );
+  if (p.get("sort") === "Due date")
+    list.sort((a, b) => a.due.localeCompare(b.due));
+  const page = Math.max(1, Number(p.get("page")) || 1),
+    sample = d.cases[0];
+  return (
+    <>
+      <div className="row">
+        <div>
+          <h1>Remediation queue</h1>
+          <div className="subtitle">
+            Track Windows updates and privileged access reviews.
+          </div>
+        </div>
+        <div className="line">
+          <Link className="secondary" to="/intake">
+            Review inventory ({d.intake.length})
+          </Link>
+          <Link className="primary" to={"/findings/" + sample.id + "?guide=1"}>
+            <Play />
+            Try a sample case
+          </Link>
+        </div>
+      </div>
+      <section className="queue">
+        <div className="tabs">
+          {groups.map(([name, items]) => (
+            <button
+              key={name}
+              aria-pressed={name === tab[0]}
+              onClick={() => update("status", name)}
+            >
+              {name} <b>{items.length}</b>
+            </button>
+          ))}
+        </div>
+        <div className="filters">
+          <label>
+            <Search />
+            <input
+              type="search"
+              aria-label="Search"
+              placeholder="Search device or case…"
+              value={p.get("q") || ""}
+              onChange={(e) => update("q", e.target.value)}
+            />
+          </label>
+          {Object.entries({
+            Owner: ["Unassigned", "Mia Chen", "Oliver Reed"],
+            Priority: ["High", "Medium", "Low"],
+            Sort: ["Case ID", "Due date"],
+          }).map(([k, v]) => (
+            <select
+              aria-label={k}
+              key={k}
+              value={p.get(k.toLowerCase()) || ""}
+              onChange={(e) => update(k.toLowerCase(), e.target.value)}
+            >
+              <option value="">{k}</option>
+              {v.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          ))}
+          <button onClick={() => set({})}>Clear</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              {[
+                "Finding / device",
+                "Priority",
+                "Owner",
+                "Due",
+                "Status",
+                "",
+              ].map((x) => (
+                <th key={x}>{x || "View"}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.slice((page - 1) * 8, page * 8).map((c) => (
+              <tr
+                key={c.id}
+                onClick={() => go("/findings/" + c.id + location.search)}
+              >
+                <td>
+                  <Link
+                    onClick={(e) => e.stopPropagation()}
+                    to={"/findings/" + c.id + location.search}
+                  >
+                    {c.title.split(" on ")[0]}
+                    <code>
+                      {c.code} · {c.title.split(" on ")[1]}
+                    </code>
+                  </Link>
+                </td>
+                <td>
+                  <strong data-level={c.priority}>{c.priority}</strong>
+                </td>
+                <td>{c.owner || "Unassigned"}</td>
+                <td>
+                  <span className={c.overdue ? "late" : ""}>
+                    {c.overdue ? "Overdue · " : ""}
+                    {c.due === d.today ? "Today" : day(c.due)}
+                  </span>
+                </td>
+                <td>
+                  <Status f={c} />
+                </td>
+                <td>
+                  <ChevronRight />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!list.slice((page - 1) * 8, page * 8).length && (
+          <p>No matching cases. Clear the filters to see open work.</p>
+        )}
+        <div className="filters">
+          {list.length} cases{" "}
+          <button
+            disabled={page <= 1}
+            onClick={() => update("page", String(page - 1))}
+          >
+            Previous
+          </button>
+          {page}
+          <button
+            disabled={page * 8 >= list.length}
+            onClick={() => update("page", String(page + 1))}
+          >
+            Next
+          </button>
+        </div>
+      </section>
+    </>
+  );
+}
+function Detail({ d, f, act }: Props & { f: Case }) {
+  const [candidate, choose] = useState<Candidate>(),
+    [kind, setKind] = useState(d.demo ? "pre-fix" : f.before_id);
+  const path = "findings/" + f.id + "/",
+    guide = location.search.includes("guide=1"),
+    before = d.evidence.find((e) => e.id === f.before_id)!,
+    decision = d.decisions.find((v) => v.finding_id === f.id),
+    after = candidate || d.evidence.find((e) => e.id === decision?.evidence_id),
+    result = candidate?.decision || decision?.result;
+  const policy = d.policies.find((p) => p.id === f.policy_id)!;
+  const change = (action: string, body = {}) =>
+    act(path + action, { version: f.version, ...body }, () =>
+      choose(undefined),
+    );
+  return (
+    <>
+      <Link to={"/findings" + (guide ? "" : location.search)}>
+        <ArrowLeft />
+        Work queue
+      </Link>
+      <h1>{f.title}</h1>
+      <div className="line">
+        {f.code} · {f.priority} priority <Status f={f} />
+        <Link to={"/devices/" + f.device_id}>{before.snapshot.asset_id}</Link>
+      </div>
+      <div className="split">
+        <div>
+          {guide && (
+            <p className="hint">
+              Sample case ·{" "}
+              {f.status === "Open"
+                ? "Choose Mia and a due date, then start work."
+                : f.status === "In progress"
+                  ? "Record the update performed outside EssentialGuard."
+                  : f.status === "Verified"
+                    ? "Download the evidence record or return to Verified."
+                    : "Check the pre-fix sample, then try a fresh inventory."}
+            </p>
+          )}
+          {f.kind === "manual" && f.status !== "Open" ? (
+            <Manual f={f} d={d} act={act} />
+          ) : (
+            <>
+              {f.kind === "application" && (
+                <section>
+                  <h2>Inventory comparison</h2>
+                  <p>
+                    Papertrail Reader was below the local minimum{" "}
+                    <b>{policy.minimum}</b> · {policy.reference}
+                  </p>
+                  <div className="compare">
+                    {[before, after].map((e, i) => (
+                      <article key={i}>
+                        <b>{i ? "After" : "Before"}</b>
+                        {e ? (
+                          <>
+                            <h2>
+                              {e.snapshot.software.find(
+                                (v) => v.product_id === "papertrail-reader",
+                              )?.version || "Missing"}
+                            </h2>
+                            <code>{e.snapshot.asset_id}</code>Papertrail Reader
+                            <br />
+                            <time title={e.snapshot.collected_at}>
+                              {stamp(e.snapshot.collected_at)}
+                            </time>
+                            <br />
+                            {e.snapshot.source} ·{" "}
+                            <Link to={"/evidence/" + e.id}>
+                              {e.id.slice(0, 8)}
+                            </Link>
+                          </>
+                        ) : (
+                          <p>Waiting for a new snapshot</p>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                  {result && (
+                    <p
+                      role="status"
+                      className={result.eligible ? "hint" : "fail"}
+                    >
+                      <b>{result.observation}</b> · {result.reason}
+                    </p>
+                  )}
+                  <p>
+                    Local freshness window of {d.hours} hours. Installation time
+                    and patch timeliness remain unknown.
+                  </p>
+                </section>
+              )}
+              <section>
+                <h2>Next action</h2>
+                {f.status === "Verified" ? (
+                  <a
+                    className="primary"
+                    href={"/api/v1/" + path + "report.pdf"}
+                  >
+                    Download evidence record
+                  </a>
+                ) : d.role !== "analyst" ? (
+                  <p>Analyst permission required.</p>
+                ) : f.status === "Open" ? (
+                  <form
+                    key={f.version}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      change(
+                        "start",
+                        Object.fromEntries(new FormData(e.currentTarget)),
+                      );
+                    }}
+                  >
+                    <AssignmentFields due={f.due} owner={f.owner} />
+                    <button className="primary">Start work</button>
+                  </form>
+                ) : f.status === "In progress" ? (
+                  <form
+                    key={f.version}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      change("record-fix", {
+                        note: new FormData(e.currentTarget).get("note"),
+                      });
+                    }}
+                  >
+                    <label>
+                      Work performed elsewhere
+                      <input
+                        required
+                        minLength={8}
+                        name="note"
+                        defaultValue={
+                          guide ? "Updated Papertrail Reader to 4.9.1" : ""
+                        }
+                      />
+                    </label>
+                    <button className="primary">Record fix</button>
+                  </form>
+                ) : (
+                  <div className="line">
+                    <select
+                      aria-label="Sample"
+                      value={kind}
+                      onChange={(e) => {
+                        setKind(e.target.value);
+                        choose(undefined);
+                      }}
+                    >
+                      {(d.demo
+                        ? [
+                            "pre-fix",
+                            "wrong-device",
+                            "outdated",
+                            "stale",
+                            "missing-product",
+                            "fresh",
+                          ]
+                        : []
+                      ).map((k) => (
+                        <option key={k} value={k}>
+                          {
+                            {
+                              "pre-fix": "Before the fix",
+                              "wrong-device": "Different device",
+                              outdated: "Still outdated · 4.8.2",
+                              stale: "Expired inventory",
+                              "missing-product": "Product missing",
+                              fresh: "Fresh inventory · 4.9.1",
+                            }[k]
+                          }
+                        </option>
+                      ))}
+                      {d.evidence
+                        .filter((e) => e.device_id === f.device_id)
+                        .map((e) => (
+                          <option key={e.id} value={e.id}>
+                            {e.id.slice(0, 8)} ·{" "}
+                            {stamp(e.snapshot.collected_at)}
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      onClick={() =>
+                        act(
+                          kind.length > 20
+                            ? path + "inspect/" + kind
+                            : path + "sample",
+                          kind.length > 20 ? {} : { kind },
+                          (c) => {
+                            if (c.decision.eligible) choose(c);
+                            else return change("verify", { evidence_id: c.id });
+                          },
+                        )
+                      }
+                    >
+                      Check evidence
+                    </button>
+                    {candidate && (
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          change("verify", { evidence_id: candidate.id })
+                        }
+                      >
+                        Verify and close
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+        <aside>
+          <section>
+            <h2>Assignment</h2>
+            {f.owner || "Unassigned"} · {day(f.due)}
+            {d.role === "analyst" && f.status !== "Verified" && (
+              <Handover f={f} act={act} />
+            )}
+          </section>
+          <section>
+            <h2>Activity</h2>
+            {d.events
+              .filter((a) => a.finding_id === f.id)
+              .map((a) => (
+                <p key={a.id}>
+                  <b>{a.action}</b> · {a.actor}
+                  <br />
+                  {a.details}
+                  <code>
+                    {stamp(a.at)} {a.evidence_id?.slice(0, 8)}
+                  </code>
+                </p>
+              ))}
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={client}>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </QueryClientProvider>,
+);

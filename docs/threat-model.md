@@ -1,0 +1,7 @@
+# Trust and operating limits
+
+- A guessed case ID is scoped to the active client on the server. The HttpOnly SameSite Strict cookie carries a random secret. HTTPS origins add Secure. POST needs the configured Origin and a CSRF token after bootstrap. Host checking protects loopback use.
+- Demo roles are simulations. Anyone holding a sandbox cookie can switch identities there. Never enter sensitive text. Four-hour expiry blocks access immediately. New session creation clears expired rows. Reset replaces only the current visitor's sandbox.
+- One process allows 300 POSTs per minute collectively. Creation checks a 300-session limit. Inventory is limited to 100 snapshots per client, 1 MiB per request and 500 products per inventory. An edge limiter, connection caps and scheduled cleanup are appropriate before public traffic. The global limit can deny service to other visitors.
+- Uploaded values are untrusted. React escapes text and ReportLab draws strings offline. Normalised SHA-256 identifies repeated content. It cannot authenticate a device. Only loopback lab mode accepts JSON. Keep lab and hosted databases separate.
+- History protections assume a trusted database administrator. A database owner can bypass them. A real deployment needs identity and MFA, enforced separation of duties, signed collection, managed keys, monitored backups with restore drills, retention rules, logging review and a new security assessment.

@@ -1,0 +1,23 @@
+{
+  "name": "essentialguard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && vite build",
+    "lint": "tsc && prettier --check src"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@tanstack/react-query": "5.108.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "lucide-react": "1.94.0",
+    "prettier": "3.10.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.8",
+    "typescript": "5.9.3",
+    "vite": "8.4.4"
+  }
+}

@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:17.7-alpine
+    environment:
+      POSTGRES_USER: essentialguard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-essentialguard}
+      POSTGRES_DB: essentialguard
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - eg-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U essentialguard"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+  app:
+    build: .
+    profiles: [app]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://essentialguard:${POSTGRES_PASSWORD:-essentialguard}@db:5432/essentialguard
+      APP_ORIGIN: http://localhost:8000
+      DEMO_MODE: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+volumes:
+  eg-postgres:
