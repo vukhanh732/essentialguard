@@ -1,3 +1,4 @@
+import { GuideAction } from "./guide";
 import { ShieldCheck, FileDown } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
@@ -159,7 +160,10 @@ export function Views({
 }: Props & { page: string; id: string }) {
   const [params, set] = useSearchParams();
   const device = d.devices.find((v) => v.id === id);
-  const cases = d.cases.filter((f) => !id || f.device_id === id);
+  const cases = id
+    ? [...d.cases, ...d.guided_cases].filter((f) => f.device_id === id)
+    : d.cases;
+  const practiceFindings = new Set(d.guided_cases.map((f) => f.id));
   const open = cases.filter((f) => f.status !== "Verified");
   const links = cases.map((f) => (
     <p key={f.id}>
@@ -169,8 +173,10 @@ export function Views({
       · {f.status}
     </p>
   ));
-  const evidence = d.evidence.filter(
-    (e) => !id || e.id === id || e.device_id === id,
+  const evidence = d.evidence.filter((e) =>
+    id
+      ? e.id === id || e.device_id === id
+      : !d.practice_devices.includes(e.device_id),
   );
   const history = evidence.map((e) => (
     <article key={e.id}>
@@ -229,29 +235,34 @@ export function Views({
                 </tr>
               </thead>
               <tbody>
-                {d.devices.map((v) => {
-                  const at = d.evidence
-                    .filter((e) => e.device_id === v.id)
-                    .map((e) => e.snapshot.collected_at)
-                    .sort()
-                    .pop()!;
-                  return (
-                    <tr key={v.id}>
-                      <td>
-                        <Link to={"/devices/" + v.id}>{v.asset_id}</Link>
-                      </td>
-                      <td>{v.windows}</td>
-                      <td>{stamp(at)}</td>
-                      <td>
-                        {Date.parse(d.now) - Date.parse(at) > d.hours * 3600000
-                          ? "Stale"
-                          : "Current"}
-                      </td>
-                      <td>{open.filter((f) => f.device_id === v.id).length}</td>
-                      <td>{v.owner}</td>
-                    </tr>
-                  );
-                })}
+                {d.devices
+                  .filter((v) => !d.practice_devices.includes(v.id))
+                  .map((v) => {
+                    const at = d.evidence
+                      .filter((e) => e.device_id === v.id)
+                      .map((e) => e.snapshot.collected_at)
+                      .sort()
+                      .pop()!;
+                    return (
+                      <tr key={v.id}>
+                        <td>
+                          <Link to={"/devices/" + v.id}>{v.asset_id}</Link>
+                        </td>
+                        <td>{v.windows}</td>
+                        <td>{stamp(at)}</td>
+                        <td>
+                          {Date.parse(d.now) - Date.parse(at) >
+                          d.hours * 3600000
+                            ? "Stale"
+                            : "Current"}
+                        </td>
+                        <td>
+                          {open.filter((f) => f.device_id === v.id).length}
+                        </td>
+                        <td>{v.owner}</td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </section>
@@ -271,15 +282,18 @@ export function Views({
         </p>
         {!d.demo && <Importer act={act} />}
         <section>
-          <Link to={"/findings/" + d.cases[0].id + "?guide=1"}>
-            Try sample inventories in {d.cases[0].code}
-          </Link>
+          <GuideAction d={d} act={act} label="Try sample inventories" />
           {history.length ? history : <p>No matching inventory.</p>}
         </section>
       </>
     );
   if (page === "activity") {
-    const filtered = d.events.filter((a) =>
+    const events = d.events.filter(
+      (a) =>
+        params.get("finding_id") === a.finding_id ||
+        !practiceFindings.has(a.finding_id),
+    );
+    const filtered = events.filter((a) =>
       (["actor", "action", "finding_id"] as const).every(
         (k) => !params.get(k) || params.get(k) === a[k],
       ),
@@ -302,7 +316,7 @@ export function Views({
                 <option value="">
                   All {k === "finding_id" ? "cases" : k + "s"}
                 </option>
-                {[...new Set(d.events.map((a) => a[k]))]
+                {[...new Set(events.map((a) => a[k]))]
                   .filter(Boolean)
                   .map((x) => (
                     <option key={x} value={x}>
@@ -318,7 +332,11 @@ export function Views({
               <b>{a.action}</b> · {a.actor} · {stamp(a.at)}{" "}
               {a.finding_id && (
                 <Link to={"/findings/" + a.finding_id}>
-                  {cases.find((c) => c.id === a.finding_id)?.code}
+                  {
+                    [...cases, ...d.guided_cases].find(
+                      (c) => c.id === a.finding_id,
+                    )?.code
+                  }
                 </Link>
               )}
               <p>{a.details}</p>
@@ -333,83 +351,74 @@ export function Views({
     <>
       <div className="portfolio">
         <div className="intro">
-          <strong>EssentialGuard / Windows remediation</strong>
-          <h1>Can this ticket be closed?</h1>
+          <strong>EssentialGuard</strong>
+          <h1>Verify Windows remediation with evidence</h1>
           <p>
-            A technician reports an update. Check what the laptop reported
-            afterwards before signing off.
+            IT teams need to know whether a reported fix actually reached the
+            device. EssentialGuard gives technicians a queue, reviewers a record
+            of the decision and client leads a report they can share.
           </p>
           <div className="line">
-            <Link
-              className="primary"
-              to={"/findings/" + d.cases[0].id + "?guide=1"}
-            >
-              Open interactive demo
+            <GuideAction d={d} act={act} />
+            <Link className="secondary" to="/findings">
+              Open work queue
             </Link>
-            <a
-              className="secondary"
-              href="https://github.com/vukhanh732/essentialguard"
-            >
-              View repository
-            </a>
           </div>
+          <p className="subtitle">
+            Synthetic client data and simulated roles. No account required.
+          </p>
         </div>
-        <img
-          src="/preview.png"
-          width="1440"
-          height="900"
-          alt="Papertrail Reader before and after the update on FIN-LT-014"
-        />
+        <figure className="portfolio-shot">
+          <img
+            src="/preview.png"
+            width="1440"
+            height="900"
+            alt="A Windows remediation case comparing the original inventory with fresh evidence and showing a resolution guide"
+          />
+          <figcaption>
+            Evidence comparison from a synthetic remediation case
+          </figcaption>
+        </figure>
         <section>
-          <h2>Three tasks to try</h2>
-          <article>
-            <Link to="/intake">Triage an inventory</Link>
-            <p>
-              Inspect a fresh observation, set priority and assign the update to
-              an analyst.
-            </p>
-          </article>
-          <article>
-            <Link to={"/findings/" + d.cases[0].id + "?guide=1"}>
-              Verify a reported fix
-            </Link>
-            <p>
-              Try a pre-fix inventory, then a fresh snapshot. Download the
-              evidence behind the decision.
-            </p>
-          </article>
-          <article>
-            <Link to={"/findings/" + d.cases[5].id}>
-              Review privileged access
-            </Link>
-            <p>
-              Submit a renewal as Mia. Switch to Oliver to record an independent
-              decision.
-            </p>
-          </article>
+          <h2>How verification works</h2>
+          <p>
+            Record the fix, then check a fresh snapshot for the same product and
+            device. The server checks the collection time and installed version
+            against a local policy. It records why evidence was rejected or
+            accepted. Privileged access reviews require a separate reviewer.
+          </p>
+          <Link to="/reports">Explore client reports</Link>
         </section>
-        <h2>Two client workspaces</h2>
-        <p>
-          Harbour IT supports two fictional clients. Banksia Studio is a design
-          studio with a Windows update backlog. Coral Works runs field services
-          and has more privileged access reviews. Use the Client switcher to see
-          each organisation’s own queue, inventory, evidence and reports.
-        </p>
-        <h2>How the demo works</h2>
-        <p>
-          React displays server decisions. FastAPI checks the device, product,
-          version and timestamps. PostgreSQL stores evidence and audit events in
-          a private four-hour sandbox.
-        </p>
-        <p>
-          Harbour IT and both clients are fictional. Roles are simulated. Use
-          synthetic data only. The app records work performed elsewhere. A
-          version check cannot establish patch timeliness or organisational
-          maturity.
-        </p>
-        <a href="https://www.cyber.gov.au/publication/essential-eight-maturity-model">
-          Essential Eight maturity model
-        </a>
+        <figure className="portfolio-shot">
+          <img
+            src="/report-preview.png"
+            width="1440"
+            height="900"
+            loading="lazy"
+            alt="Coral Works report with case status, overdue totals and a seven-day activity chart"
+          />
+          <figcaption>
+            Client report with case status and seven days of activity
+          </figcaption>
+        </figure>
+        <section>
+          <h2>Architecture and scope</h2>
+          <p>
+            React and TypeScript render the work queue. FastAPI checks
+            permissions and evidence on every decision. PostgreSQL stores each
+            client’s records and audit history. Docker packages the application
+            for local use and Render.
+          </p>
+          <p>
+            Banksia Studio and Coral Works are fictional clients with separate
+            inventories, cases and reports. EssentialGuard records evidence for
+            selected Essential Eight checks. It cannot establish patch
+            timeliness or organisational maturity.
+          </p>
+          <a href="https://github.com/vukhanh732/essentialguard">
+            View source and engineering decisions on GitHub
+          </a>
+        </section>
       </div>
     </>
   );

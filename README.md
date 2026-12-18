@@ -2,9 +2,9 @@
 
 **Selected Essential Eight checks** · A synthetic Windows remediation workbench for Harbour IT.
 
-**[Explore the public walkthrough](https://vukhanh732.github.io/essentialguard/)** · [Example evidence PDF](https://vukhanh732.github.io/essentialguard/EG-1042.pdf)
+**[Try the live interactive demo](https://essentialguard-bjg6.onrender.com/)** · [Permanent walkthrough](https://vukhanh732.github.io/essentialguard/) · [Example evidence PDF](https://vukhanh732.github.io/essentialguard/EG-1042.pdf)
 
-Follow EG-1042 through five screens captured from a running session. Run the full application below to create tickets and test decisions yourself.
+The live synthetic demo uses a free Render database until 17 January 2027. The GitHub Pages walkthrough remains available independently. See [hosting and costs](docs/deployment.md).
 
 ![Banksia Studio remediation queue](docs/screenshots/queue.png)
 
@@ -47,7 +47,7 @@ Select **Review inventory**. The server offers OPS-LT-027 because the latest rea
 
 ## Try the case
 
-Choose **Try a sample case**. Start EG-1042 with Mia Chen, record the supplied fix, and check the pre-fix inventory. Try fresh evidence, verify and close, then download the PDF. See the [90-second guide](docs/demo.md) and [mobile queue](docs/screenshots/mobile.png).
+On About, choose **Try the 90-second demo**. Start the practice case with Mia Chen, record the suggested fix and check the pre-fix inventory. Then verify with fresh evidence and download the record. Use **Restart demo** or exit and return to try it again. Practice runs are isolated from client queue and report totals. [Recruiter walkthrough](docs/demo.md) · [Mobile guide](docs/screenshots/guide-mobile.png)
 
 ![Comparison showing the local minimum and two versions](docs/screenshots/comparison.png)
 
@@ -64,6 +64,14 @@ Versions compare numerically after removing trailing zero components. Ambiguous 
 ## Verify
 
 On a separate development database, run `make setup check test build`. With the app running on localhost, install Chromium using `.venv/bin/playwright install chromium` and run `make e2e`. Browser checks regenerate screenshots. Tested on Linux with Python 3.10.12, Node 22.21.1, npm 11.14 and PostgreSQL 17.7. See [progress](docs/progress.md) and [deployment](docs/deployment.md).
+
+## Engineering decisions and verification
+
+- Ticket verification uses the product and minimum from the case policy. It compares numeric versions, matches assets and product IDs, checks collection and remediation timestamps, and records the decision and evidence in one transaction.
+- Session and client scope are enforced on the server. The demo creates a new practice ticket and device for replay and preserves the previous evidence. Independent access decisions use the reviewer role.
+- Status totals and seven-day activity charts come from the same server metrics for the web report and PDF. Evidence PDFs show human-readable dates and retain selectable text, source details and SHA-256 digests.
+
+The release checks cover **16 backend tests** and a Chromium suite with **40 route and viewport combinations** and **8 desktop axe scans**. The browser suite exercises guided replay, rejected and accepted evidence, reload persistence, PDF exports, client switching, and role boundaries. The data flow and trade-offs are described in [architecture](docs/architecture.md). The [CI workflow](.github/workflows/ci.yml) runs the test suite against a fresh PostgreSQL service.
 
 ## Boundaries
 

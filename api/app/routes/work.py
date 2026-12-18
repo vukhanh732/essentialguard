@@ -15,6 +15,7 @@ from app.db.models import (
     utcnow,
 )
 from app.db.session import get_db
+from app.domain.products import product_name, sample_version
 from app.domain.reporting import report_metrics
 from app.domain.rules import SYDNEY, overdue
 from app.routes.session import context, demo
@@ -63,6 +64,10 @@ def save(db, s, f, action, details):
 def workspace(db=Depends(get_db), s=Depends(context)):
     now = utcnow()
     cases = sorted(rows(db, Finding, s), key=lambda f: f.code)
+    guided = [f for f in cases if f.parent_id]
+    practice_ids = {f.id for f in guided}
+    practice_devices = {f.device_id for f in guided}
+    normal = [f for f in cases if not f.parent_id]
     today = now.astimezone(SYDNEY).date()
     events = sorted(rows(db, Audit, s), key=lambda a: a.at, reverse=True)
     for f in cases:
@@ -80,16 +85,20 @@ def workspace(db=Depends(get_db), s=Depends(context)):
         intake=options(db, s, now),
         hours=int(os.getenv("FRESHNESS_HOURS", "24")),
         orgs=[dict(o, **svc.CLIENT_PROFILES.get(o.name, {})) for o in orgs],
-        report=report_metrics(cases, events, today),
+        report=report_metrics(
+            normal, [e for e in events if e.finding_id not in practice_ids], today
+        ),
         org=s.active_org,
         actor=s.actor,
         role=s.role,
         demo=demo,
         now=now,
         today=today,
-        cases=cases,
+        cases=normal,
+        guided_cases=guided,
+        practice_devices=sorted(practice_devices),
         devices=rows(db, Device, s),
-        policies=rows(db, Policy, s),
+        policies=[svc.policy_data(p) for p in rows(db, Policy, s)],
         events=events,
         evidence=sorted(rows(db, Evidence, s), key=lambda a: a.received_at, reverse=True),
         attempts=sorted(rows(db, Attempt, s), key=lambda a: a.at, reverse=True),
@@ -97,6 +106,16 @@ def workspace(db=Depends(get_db), s=Depends(context)):
     )
     db.commit()
     return result
+
+
+@router.post("/demo/guide")
+def guide(b: dto.Guide, db=Depends(get_db), s=Depends(context)):
+    require(s)
+    if not demo:
+        raise HTTPException(403, "Guided practice is only available in the synthetic demo.")
+    case = svc.guided_case(db, s, b.restart, utcnow())
+    db.commit()
+    return {"id": case.id}
 
 
 @router.post("/findings/{id}/start")
@@ -130,6 +149,18 @@ def sample(id: str, b: dto.Sample, db=Depends(get_db), s=Depends(context)):
     now = utcnow()
     if not demo:
         raise HTTPException(403, "Use a local lab inventory.")
+    if f.kind != "application":
+        raise HTTPException(409, "Inventory samples apply to update cases only.")
+    policy = one(db, Policy, s, f.policy_id)
+    baseline = one(db, Evidence, s, f.before_id)
+    installed = next(
+        (
+            p["version"]
+            for p in baseline.snapshot["software"]
+            if p["product_id"] == policy.product_id
+        ),
+        policy.minimum,
+    )
     if b.kind == "future":
         raise HTTPException(422, "Collection is in the future.")
     if b.kind == "wrong-device":
@@ -147,15 +178,13 @@ def sample(id: str, b: dto.Sample, db=Depends(get_db), s=Depends(context)):
         if b.kind == "missing-product"
         else [
             dict(
-                product_id="papertrail-reader",
-                version="4.8.2" if b.kind in ("outdated", "pre-fix") else "4.9.1",
+                product_id=policy.product_id,
+                version=installed if b.kind in ("outdated", "pre-fix") else sample_version(policy),
             )
         ],
     )
     check_capacity(db, s)
-    e, new = svc.add_evidence(db, s.active_org, device.id, data, now)
-    if new:
-        svc.detect_regressions(db, s.active_org, e, now)
+    e, _ = svc.add_evidence(db, s.active_org, f.device_id, data, now)
     result = dict(id=e.id, **preview(db, s, f, data))
     db.commit()
     return result
@@ -263,7 +292,7 @@ def options(db, s, now):
         rows(db, Device, s),
         rows(db, Evidence, s),
         rows(db, Finding, s),
-        rows(db, Policy, s)[0],
+        rows(db, Policy, s),
         now,
         int(os.getenv("FRESHNESS_HOURS", "24")),
     )
@@ -274,19 +303,22 @@ def create_case(b: dto.Intake, db=Depends(get_db), s=Depends(context)):
     require(s)
     now = utcnow()
     item = one(db, Evidence, s, b.evidence_id)
-    if not any(o["id"] == item.id for o in options(db, s, now)):
-        raise HTTPException(
-            409, "This observation is no longer available. Reload to review current work."
-        )
-    policy = rows(db, Policy, s)[0]
-    number = max(int(f.code.split("-")[1]) for f in rows(db, Finding, s)) + 1
+    matches = [
+        o
+        for o in options(db, s, now)
+        if o["id"] == item.id and (b.policy_id is None or o["policy_id"] == b.policy_id)
+    ]
+    if len(matches) != 1:
+        raise HTTPException(409, "Choose an available inventory and product policy.")
+    policy = one(db, Policy, s, matches[0]["policy_id"])
+    number = max(int(f.code.split("-")[1]) for f in rows(db, Finding, s) if not f.parent_id) + 1
     f = Finding(
         org_id=s.active_org,
         device_id=item.device_id,
         code=f"EG-{number}",
         before_id=item.id,
         policy_id=policy.id,
-        title="Update Papertrail Reader on " + item.snapshot["asset_id"],
+        title=f"Update {product_name(policy.product_id)} on {item.snapshot['asset_id']}",
         priority=b.priority,
         owner=b.owner,
         due=b.due,
